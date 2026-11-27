@@ -1,0 +1,89 @@
+import React,{useEffect,useMemo,useState} from 'react';
+import {supabase,configured} from './supabase';
+import {dateISO,daysUntil} from './utils';
+import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert} from 'lucide-react';
+import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,Reports} from './views';
+
+const nav=[
+['dashboard','Painel',LayoutDashboard],['companies','Empresas',Building2],['tasks','Pendências e agenda',CalendarDays],['obligations','Obrigações',ClipboardCheck],['audits','Auditoria',ShieldCheck],['certificates','Certidões',FileBadge],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users]
+];
+const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','change_log','memberships'];
+const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
+const sections={dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
+
+function Auth({onDone}){
+ const [mode,changeMode]=useState('login'),[email,E]=useState(''),[password,P]=useState(''),[name,N]=useState(''),[office,O]=useState('Meu escritório'),[busy,B]=useState(false),[error,X]=useState(''),[info,I]=useState('');
+ async function submit(e){
+  e.preventDefault();B(true);X('');I('');
+  try{
+   if(mode==='reset'){const{error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});if(error)throw error;I('Se o e-mail estiver cadastrado, você receberá as instruções.');}
+   else if(mode==='signup'){const{data,error}=await supabase.auth.signUp({email,password,options:{data:{nome:name,escritorio:office}}});if(error)throw error;if(!data.session)I('Cadastro recebido. Confirme o e-mail enviado para ativar o acesso.');else onDone();}
+   else{const{error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;onDone();}
+  }catch(err){X(err.message||'Não foi possível autenticar.')}finally{B(false);}
+ }
+ return <main className="login-shell"><div className="login-aside"><div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div><h1>Controle contábil com rastreabilidade.</h1><p>Carteira de clientes, conformidade, prazos e trabalho técnico em uma única central.</p><div className="login-features"><span>Gestão de empresas</span><span>Revisão e evidências</span><span>Regras tributárias verificadas</span></div></div><div className="login-card"><span className="eyebrow">ACESSO RESTRITO</span><h2>{mode==='login'?'Entrar na plataforma':mode==='signup'?'Criar escritório':'Recuperar acesso'}</h2><p>Dados protegidos por autenticação e isolamento entre organizações.</p><form onSubmit={submit}>
+ {mode==='signup'&&<><label>Seu nome<input required value={name} onChange={e=>N(e.target.value)} placeholder="Nome completo"/></label><label>Nome do escritório<input required value={office} onChange={e=>O(e.target.value)} placeholder="Nome da organização"/></label></>}
+ <label>E-mail profissional<input required type="email" value={email} onChange={e=>E(e.target.value)} autoComplete="email"/></label>
+ {mode!=='reset'&&<label>Senha<input required minLength={6} type="password" value={password} onChange={e=>P(e.target.value)} autoComplete={mode==='signup'?'new-password':'current-password'}/></label>}
+ {error&&<p className="alert error" role="alert">{error}</p>}{info&&<p className="alert good" role="status">{info}</p>}
+ <button className="primary" disabled={busy}>{busy?'Processando...':mode==='login'?'Entrar':mode==='signup'?'Criar conta':'Enviar instruções'}</button></form>
+ <div className="auth-switch"><button onClick={()=>{changeMode(mode==='login'?'signup':'login');X('')}}>{mode==='login'?'Criar conta':'Voltar ao login'}</button><button onClick={()=>{changeMode('reset');X('')}}>Esqueci a senha</button></div></div></main>;
+}
+export default function App(){
+ const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0);
+ useEffect(()=>{
+  if(!configured){AL(false);return;}
+  supabase.auth.getSession().then(({data})=>{S(data.session);AL(false)}).catch(e=>{X(e.message);AL(false)});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_,session)=>{S(session);AL(false)});
+  return()=>subscription.unsubscribe();
+ },[]);
+ useEffect(()=>{
+  if(!session){M([]);Org('');D(initialData);return;}
+  let cancelled=false;
+  (async()=>{
+   const{data:ms,error}=await supabase.from('memberships').select('id,org_id,role').eq('user_id',session.user.id);
+   if(cancelled)return;if(error){X('Falha ao carregar vínculo com escritório: '+error.message);return;}
+   M(ms||[]);
+   if(ms?.length){const ids=ms.map(x=>x.org_id);const {data:organizations,error:e}=await supabase.from('organizations').select('id,nome').in('id',ids);if(!cancelled){if(e)X(e.message);Orgs(organizations||[]);Org(old=>ids.includes(old)?old:ids[0]);}}
+  })();return()=>{cancelled=true};
+ },[session?.user.id]);
+ async function reload(){
+  if(!session||!org)return;
+  L(true);X('');
+  const results=await Promise.all(entities.map(async t=>{
+   try{
+    const{data,error}=await supabase.from(t).select('*').eq('org_id',org).limit(1000);
+    return [t,data||[],error];
+   }catch(error){return [t,[],error];}
+  }));
+  const next={};const failures=[];
+  for(const [t,rows,e]of results){next[t]=rows;if(e)failures.push(t+': '+(e.message||'erro'));}
+  D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
+ }
+ useEffect(()=>{if(org)reload()},[org]);
+ const role=memberships.find(m=>m.org_id===org)?.role||'analista';
+ const canWrite=role==='admin'||role==='analista';
+ const content={data,org,session,role,canWrite,revision,loading,reload,notify:N,showError:X,page,setPage:Page};
+ const View=sections[page]||Dashboard;
+ const now=dateISO(),pending=data.tasks.filter(x=>x.status!=='concluida'&&x.status!=='cancelada'),overdue=pending.filter(t=>t.vencimento&&daysUntil(t.vencimento)<0&&t.prazo_definitivo).length;
+ if(!configured)return <div className="setup"><div className="brand"><span className="brand-mark">M</span> METON FISCAL</div><h1>Configuração do banco pendente</h1><p>O código foi migrado, mas ainda não existe um Supabase independente configurado para este ambiente.</p><p>Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> na Vercel para habilitar a autenticação.</p></div>;
+ if(authLoading)return <div className="loading-screen">Iniciando MetOn Fiscal...</div>;
+ if(!session)return <Auth onDone={()=>{}}/>;
+ if(!org)return <div className="setup"><h2>Escritório não encontrado</h2><p>A autenticação foi concluída, mas seu usuário não possui organização vinculada. Confira se a migração e o gatilho de criação de conta foram instalados no banco.</p>{error&&<p className="alert error">{error}</p>}<button onClick={()=>supabase.auth.signOut()}>Sair</button></div>;
+ return <div className="shell">
+  <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
+   <div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b><small>INTELIGENTE</small></span></div>
+   <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>Org(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
+   <nav>{nav.map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'selected':'')} onClick={()=>{Page(id);Mobile(false)}}><Icon size={18}/><span>{label}</span>{id==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>)}</nav>
+   <div className="sidebar-footer"><span className="role">{role.toUpperCase()}</span><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Encerrar sessão</button></div>
+  </aside>
+  {mobile&&<button className="menu-backdrop" aria-label="Fechar menu" onClick={()=>Mobile(false)}/>}
+  <main className="workspace-main">
+   <header className="topbar"><button className="mobile-toggle" aria-label="Abrir navegação" onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><span className="user-initial">{(session.user.email||'U')[0].toUpperCase()}</span></div></header>
+   {error&&<div className="alert error withclose" role="alert"><TriangleAlert size={17}/>{error}<button aria-label="Fechar erro" onClick={()=>X('')}>×</button></div>}
+   {notice&&<div className="alert good withclose" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>N('')}>×</button></div>}
+   <div className="content"><View {...content}/></div>
+   <footer className="app-footer">MetOn Fiscal Inteligente · Registros sujeitos à validação técnica e conferência em fontes oficiais · Dados restritos ao escritório</footer>
+  </main>
+ </div>;
+}
