@@ -1,0 +1,3 @@
+revoke execute on function public.guard_review(),public.guard_rules(),public.handle_new_user(),public.log_change() from public,anon,authenticated;
+revoke execute on function public.can_write(uuid),public.is_member(uuid),public.has_org_role(uuid,public.org_role[]) from public,anon;
+grant execute on function public.can_write(uuid),public.is_member(uuid),public.has_org_role(uuid,public.org_role[]) to authenticated;
