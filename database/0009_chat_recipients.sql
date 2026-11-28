@@ -1,0 +1,8 @@
+alter table public.team_chat add column audience text not null default 'all', add column recipients uuid[] not null default '{}', add constraint chat_audience_check check ((audience='all' and cardinality(recipients)=0) or (audience='selected' and cardinality(recipients)>0 and array_position(recipients,null) is null));
+drop policy chat_read on public.team_chat;
+create policy chat_read on public.team_chat for select to authenticated using(public.is_member(org_id) and (audience='all' or sender_id=auth.uid() or auth.uid()=any(recipients)));
+drop policy chat_send on public.team_chat;
+create policy chat_send on public.team_chat for insert to authenticated with check(public.is_member(org_id) and sender_id=auth.uid() and not exists(select 1 from unnest(recipients) as r(uid) where r.uid=auth.uid() or not exists(select 1 from public.memberships m where m.org_id=team_chat.org_id and m.user_id=r.uid)));
+create policy chat_attachment_restriction on storage.objects as restrictive for select to authenticated using(bucket_id<>'documentos' or split_part(name,'/',2)<>'chat' or exists(select 1 from public.team_chat c where c.file_path=name and c.org_id::text=split_part(name,'/',1)));
+create policy chat_upload_restriction on storage.objects as restrictive for insert to authenticated with check(bucket_id<>'documentos' or split_part(name,'/',2)<>'chat' or split_part(name,'/',3)=auth.uid()::text);
+create policy chat_member_upload on storage.objects for insert to authenticated with check(bucket_id='documentos' and split_part(name,'/',2)='chat' and split_part(name,'/',3)=auth.uid()::text and public.is_member(split_part(name,'/',1)::uuid) and lower(storage.extension(name))='pdf');
