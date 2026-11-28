@@ -48,3 +48,37 @@
  .app-footer{font-size:12px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 }
 @media(max-width:350px){.metrics{grid-template-columns:1fr}.topbar .eyebrow{display:none}.topbar h1{font-size:16px}.content{padding:10px}.modal{padding:12px}}
+
+/* Consistent interactive controls and readable word wrapping */
+button:not(.menu-backdrop),.knowledge a,.lesson a,.news-card a{border:1px solid #c5d9cc;border-radius:12px;min-height:40px;padding:9px 12px;white-space:normal;word-break:normal;overflow-wrap:normal;hyphens:none;line-height:1.35}
+button.primary{border-color:#1d9c69}button.nav-link{border-color:#355443;border-radius:12px}button.nav-link.selected{border-color:#46c98e}button.nav-link svg,button.icon-button svg,button.mobile-toggle svg{flex-shrink:0}
+button.icon-button,button.mobile-toggle{padding:9px;min-width:44px;min-height:44px}
+button.menu-backdrop{border-radius:0}
+button.activity-item{margin-bottom:6px;padding:12px}
+button.inline-actions, .inline-actions button{border:1px solid #c5d9cc}
+button:hover:not(:disabled):not(.menu-backdrop){filter:brightness(.97)}
+h1,h2,h3,h4,p,label,button,.nav-link,.metric-top,.section-head,.activity-item b,.knowledge,.detail-grid,.panel,.modal,.content{word-break:normal;overflow-wrap:break-word;hyphens:none}
+.activity-item b{overflow:visible;text-overflow:clip;white-space:normal}
+.nav-link>span{min-width:0;white-space:normal}
+.login-theme{display:flex;justify-content:flex-end;margin-bottom:10px}
+.theme-toggle{flex:none}
+@media(max-width:860px){button:not(.menu-backdrop){min-height:44px}.topbar{flex-wrap:wrap}.topbar>div:nth-child(2){flex:1 1 140px}.top-actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}.topbar h1{font-size:clamp(17px,4.5vw,22px)}.section-head h2{font-size:clamp(21px,5.5vw,25px)}.metric-top{flex-wrap:wrap}.inline-actions button{font-size:13px}.auth-switch{flex-wrap:wrap}}
+html[data-theme=dark]{color-scheme:dark;background:#101b16}
+html[data-theme=dark] body{background:#101b16;color:#e0eee5}
+html[data-theme=dark] :is(.panel,.metric,.modal,.topbar,.login-card,.setup,.login-shell){background:#192820;color:#e0eee5;border-color:#385246;box-shadow:none}
+html[data-theme=dark] :is(.field input,.field select,.field textarea,.form input:not([type=checkbox]),.form select,.form textarea,.login-card input,.team-form input,.team-form select,.list-controls select,.search,.search input,.list-controls input,.audit-line select,.secondary,.icon-button,.mobile-toggle,.modal .close){background:#21372b;color:#e4f1e8;border-color:#486454}
+html[data-theme=dark] :is(.metric strong,td,td b,.quality-items strong,.field,.form label,.checklabel,.knowledge p,.lesson p,.news-card p,.section-head p,.login-card p,.login-card label,.activity-item,.empty strong,.setup h1){color:#d9e9df}
+html[data-theme=dark] :is(.muted,.today,.metric-top,.metric small,.subline,.activity-item small,.audit-line small,.field small,.news-card small,.app-footer,.list-controls,.empty){color:#aec5b6}
+html[data-theme=dark] :is(.obligation-card,.tip,.note,th,.academy-link.active,.activity-item:hover){background:#223b2d;color:#d4e8da;border-color:#3e5b49}
+html[data-theme=dark] :is(.obligation-card small,.obligation-card strong,.obligation-card>span:last-child,.academy-link,.tip p,.knowledge h4,.lesson h4,a,.text-action,.inline-actions button,.auth-switch button){color:#91dfb4}
+html[data-theme=dark] :is(td,th,.quality-items>div,.activity-item,.audit-line,.news-card,.modal>header,.modal-actions,.academy-link){border-color:#385246}
+html[data-theme=dark] button:not(.primary):not(.nav-link):not(.menu-backdrop){background:#21372b;color:#dcefe2;border-color:#557461}
+html[data-theme=dark] .primary{background:#21865a;border-color:#41ad79;color:white}
+html[data-theme=dark] .alert.error{background:#422522;color:#ffd3ce;border-color:#98534c}
+html[data-theme=dark] .alert.good{background:#203e2d;color:#c0f0d1;border-color:#4c8660}
+html[data-theme=dark] .metric.danger strong{color:#ffaaa2}
+html[data-theme=dark] .pill{background:#34483b;color:#dcebe0}
+html[data-theme=dark] .pill:is(.concluida,.ok,.negativa,.verificada,.ativa){background:#244d35;color:#a9e8bc}
+html[data-theme=dark] .pill:is(.pendente,.rascunho,.normal,.aberto){background:#4a4126;color:#f3dc96}
+html[data-theme=dark] .pill:is(.alta,.alto,.divergencia,.em_revisao,.em_andamento){background:#513923;color:#ffd0a0}
+html[data-theme=dark] .pill:is(.cancelada,.vencida,.positiva){background:#512e2c;color:#ffc1bb}
