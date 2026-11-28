@@ -3,7 +3,7 @@ import ClientFees from './ClientFees';
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
-import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle} from 'lucide-react';
+import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle,Sun,Moon} from 'lucide-react';
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,Reports} from './views';
 
 const nav=[
@@ -13,7 +13,8 @@ const entities=['companies','tasks','obligations','rules','audit_checklists','au
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
 const sections={chat:TeamChat,fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
 
-function Auth({onDone}){
+function ThemeToggle({theme,toggle}){return <button type="button" className="theme-toggle icon-button" onClick={toggle} aria-label={theme==='dark'?'Ativar tema claro':'Ativar tema escuro'} title={theme==='dark'?'Tema claro':'Tema escuro'}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>}
+function Auth({onDone,theme,toggle}){
  const [mode,changeMode]=useState('login'),[email,E]=useState(''),[password,P]=useState(''),[name,N]=useState(''),[office,O]=useState('Meu escritório'),[busy,B]=useState(false),[error,X]=useState(''),[info,I]=useState('');
  async function submit(e){
   e.preventDefault();B(true);X('');I('');
@@ -23,7 +24,7 @@ function Auth({onDone}){
    else{const{error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;onDone();}
   }catch(err){X(err.message||'Não foi possível autenticar.')}finally{B(false);}
  }
- return <main className="login-shell"><div className="login-aside"><div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div><h1>Controle contábil com rastreabilidade.</h1><p>Carteira de clientes, conformidade, prazos e trabalho técnico em uma única central.</p><div className="login-features"><span>Gestão de empresas</span><span>Revisão e evidências</span><span>Regras tributárias verificadas</span></div></div><div className="login-card"><span className="eyebrow">ACESSO RESTRITO</span><h2>{mode==='login'?'Entrar na plataforma':mode==='signup'?'Criar escritório':'Recuperar acesso'}</h2><p>Dados protegidos por autenticação e isolamento entre organizações.</p><form onSubmit={submit}>
+ return <main className="login-shell"><div className="login-aside"><div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div><h1>Controle contábil com rastreabilidade.</h1><p>Carteira de clientes, conformidade, prazos e trabalho técnico em uma única central.</p><div className="login-features"><span>Gestão de empresas</span><span>Revisão e evidências</span><span>Regras tributárias verificadas</span></div></div><div className="login-card"><div className="login-theme"><ThemeToggle theme={theme} toggle={toggle}/></div><span className="eyebrow">ACESSO RESTRITO</span><h2>{mode==='login'?'Entrar na plataforma':mode==='signup'?'Criar escritório':'Recuperar acesso'}</h2><p>Dados protegidos por autenticação e isolamento entre organizações.</p><form onSubmit={submit}>
  {mode==='signup'&&<><label>Seu nome<input required value={name} onChange={e=>N(e.target.value)} placeholder="Nome completo"/></label><label>Nome do escritório<input required value={office} onChange={e=>O(e.target.value)} placeholder="Nome da organização"/></label></>}
  <label>E-mail profissional<input required type="email" value={email} onChange={e=>E(e.target.value)} autoComplete="email"/></label>
  {mode!=='reset'&&<label>Senha<input required minLength={6} type="password" value={password} onChange={e=>P(e.target.value)} autoComplete={mode==='signup'?'new-password':'current-password'}/></label>}
@@ -32,6 +33,7 @@ function Auth({onDone}){
  <div className="auth-switch"><button onClick={()=>{changeMode(mode==='login'?'signup':'login');X('')}}>{mode==='login'?'Criar conta':'Voltar ao login'}</button><button onClick={()=>{changeMode('reset');X('')}}>Esqueci a senha</button></div></div></main>;
 }
 export default function App(){
+ const [theme,SetTheme]=useState(()=>{try{return localStorage.getItem('meton-theme')==='dark'?'dark':'light'}catch{return 'light'}});const toggle=()=>SetTheme(t=>t==='dark'?'light':'dark');useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('meton-theme',theme)}catch{}},[theme]);
  const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({});
  useEffect(()=>{
   if(!configured){AL(false);return;}
@@ -71,7 +73,7 @@ export default function App(){
  const alerts=pending.filter(t=>t.org_id===org&&(t.responsavel_id===session?.user.id||(!t.responsavel_id&&role==='admin'))).map(t=>{const days=t.vencimento?daysUntil(t.vencimento):null;const urgent=t.prioridade==='alta'||(days!==null&&days<=7);return {...t,urgent,days,key:t.id+':'+t.responsavel_id+':'+t.updated_at,label:days!==null&&days<=0?(days===0?'Vence hoje':'Vencida')+(t.prazo_definitivo?'':' — prazo a confirmar'):t.prioridade==='alta'?'Prioridade alta':days!==null&&days<=7?'Vence em '+days+' dias'+(t.prazo_definitivo?'':' — prazo a confirmar'):'Tarefa atribuída'};});const critical=alerts.filter(t=>t.urgent);const scope=org+':'+session?.user.id;const unread=alerts.filter(t=>!seen[scope+':'+t.key]).length;
  if(!configured)return <div className="setup"><div className="brand"><span className="brand-mark">M</span> METON FISCAL</div><h1>Configuração do banco pendente</h1><p>O código foi migrado, mas ainda não existe um Supabase independente configurado para este ambiente.</p><p>Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> na Vercel para habilitar a autenticação.</p></div>;
  if(authLoading)return <div className="loading-screen">Iniciando MetOn Fiscal...</div>;
- if(!session)return <Auth onDone={()=>{}}/>;
+ if(!session)return <Auth onDone={()=>{}} theme={theme} toggle={toggle}/>;
  if(!org)return <div className="setup"><h2>Escritório não encontrado</h2><p>A autenticação foi concluída, mas seu usuário não possui organização vinculada. Confira se a migração e o gatilho de criação de conta foram instalados no banco.</p>{error&&<p className="alert error">{error}</p>}<button onClick={()=>supabase.auth.signOut()}>Sair</button></div>;
  return <div className="shell">
   <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
@@ -82,7 +84,7 @@ export default function App(){
   </aside>
   {mobile&&<button className="menu-backdrop" aria-label="Fechar menu" onClick={()=>Mobile(false)}/>}
   <main className="workspace-main">
-   <header className="topbar"><button className="mobile-toggle" aria-label="Abrir navegação" onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>Page("notifications")}><Bell size={18}/>{unread>0&&<small>{unread}</small>}</button><span className="user-initial">{(session.user.email||'U')[0].toUpperCase()}</span></div></header>
+   <header className="topbar"><button className="mobile-toggle" aria-label="Abrir navegação" onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><ThemeToggle theme={theme} toggle={toggle}/><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>Page("notifications")}><Bell size={18}/>{unread>0&&<small>{unread}</small>}</button><span className="user-initial">{(session.user.email||'U')[0].toUpperCase()}</span></div></header>
    {error&&<div className="alert error withclose" role="alert"><TriangleAlert size={17}/>{error}<button aria-label="Fechar erro" onClick={()=>X('')}>×</button></div>}
    {notice&&<div className="alert good withclose" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>N('')}>×</button></div>}
    <div className="content">{page==='notifications'?<div className="panel"><h2>Central de notificações</h2><p>Suas tarefas em aberto e alertas de vencimento.</p>{alerts.map(t=><div key={t.key} className={'alert '+(t.urgent?'error':'good')}><b>{t.label}</b> — {t.titulo} · {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'} <button onClick={()=>{Seen(old=>({...old,[scope+':'+t.key]:true}));Page('tasks')}}>Abrir agenda</button><button onClick={()=>Seen(old=>({...old,[scope+':'+t.key]:true}))}>{seen[scope+':'+t.key]?'Lida':'Marcar como lida'}</button></div>)}{!alerts.length&&<p>Nenhuma notificação pendente.</p>}</div>:<View {...content}/>}</div>{critical.length>0&&dismissed!==scope&&<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true"><header><h3>Alertas prioritários · {critical.length}</h3></header><div className="knowledge">{critical.slice(0,10).map(t=><div className="alert error" key={t.key}><b>{t.label}</b><p>{t.titulo} — {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'}</p></div>)}<button className="primary" onClick={()=>{DS(scope);Page('notifications')}}>Ver central de notificações</button> <button className="secondary" onClick={()=>DS(scope)}>Fechar aviso</button></div></section></div>}
