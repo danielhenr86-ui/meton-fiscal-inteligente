@@ -1,3 +1,4 @@
+import DocumentCompliance from './DocumentCompliance';
 import TeamChat from './TeamChat';
 import ClientFees from './ClientFees';
 import React,{useEffect,useMemo,useState} from 'react';
@@ -7,11 +8,11 @@ import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBa
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,Reports} from './views';
 
 const nav=[
-['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['fees','Honorários e serviços',ClipboardCheck],['tasks','Pendências e agenda',CalendarDays],['obligations','Obrigações',ClipboardCheck],['audits','Auditoria',ShieldCheck],['certificates','Certidões',FileBadge],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users]
+['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['fees','Honorários e serviços',ClipboardCheck],['tasks','Pendências e agenda',CalendarDays],['obligations','Obrigações',ClipboardCheck],['audits','Auditoria',ShieldCheck],['certificates','Certidões',FileBadge],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['compliance','Compliance documental',ShieldCheck],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users]
 ];
 const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','change_log','memberships','client_services','fee_charges','client_contact_agenda'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
-const sections={chat:TeamChat,fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
+const sections={compliance:DocumentCompliance,chat:TeamChat,fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
 
 function ThemeToggle({theme,toggle}){return <button type="button" className="theme-toggle icon-button" onClick={toggle} aria-label={theme==='dark'?'Ativar tema claro':'Ativar tema escuro'} title={theme==='dark'?'Tema claro':'Tema escuro'}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>}
 function Auth({onDone,theme,toggle}){
