@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
-import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert} from 'lucide-react';
+import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell} from 'lucide-react';
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,Reports} from './views';
 
 const nav=[
-['dashboard','Painel',LayoutDashboard],['companies','Empresas',Building2],['tasks','Pendências e agenda',CalendarDays],['obligations','Obrigações',ClipboardCheck],['audits','Auditoria',ShieldCheck],['certificates','Certidões',FileBadge],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users]
+['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['companies','Empresas',Building2],['tasks','Pendências e agenda',CalendarDays],['obligations','Obrigações',ClipboardCheck],['audits','Auditoria',ShieldCheck],['certificates','Certidões',FileBadge],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users]
 ];
 const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','change_log','memberships'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
@@ -30,7 +30,7 @@ function Auth({onDone}){
  <div className="auth-switch"><button onClick={()=>{changeMode(mode==='login'?'signup':'login');X('')}}>{mode==='login'?'Criar conta':'Voltar ao login'}</button><button onClick={()=>{changeMode('reset');X('')}}>Esqueci a senha</button></div></div></main>;
 }
 export default function App(){
- const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0);
+ const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({});
  useEffect(()=>{
   if(!configured){AL(false);return;}
   supabase.auth.getSession().then(({data})=>{S(data.session);AL(false)}).catch(e=>{X(e.message);AL(false)});
@@ -38,7 +38,7 @@ export default function App(){
   return()=>subscription.unsubscribe();
  },[]);
  useEffect(()=>{
-  if(!session){M([]);Org('');D(initialData);return;}
+  if(!session){M([]);Org('');D(initialData);DS('');Seen({});return;}
   let cancelled=false;
   (async()=>{
    const{data:ms,error}=await supabase.from('memberships').select('id,org_id,role').eq('user_id',session.user.id);
@@ -58,14 +58,15 @@ export default function App(){
   }));
   const next={};const failures=[];
   for(const [t,rows,e]of results){next[t]=rows;if(e)failures.push(t+': '+(e.message||'erro'));}
-  D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
+  const ids=next.memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
  }
- useEffect(()=>{if(org)reload()},[org]);
+ useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!org||!session)return;const id=setInterval(()=>{if(!document.hidden)reload()},60000);return()=>clearInterval(id)},[org,session?.user.id]);
  const role=memberships.find(m=>m.org_id===org)?.role||'analista';
  const canWrite=role==='admin'||role==='analista';
  const content={data,org,session,role,canWrite,revision,loading,reload,notify:N,showError:X,page,setPage:Page};
  const View=sections[page]||Dashboard;
  const now=dateISO(),pending=data.tasks.filter(x=>x.status!=='concluida'&&x.status!=='cancelada'),overdue=pending.filter(t=>t.vencimento&&daysUntil(t.vencimento)<0&&t.prazo_definitivo).length;
+ const alerts=pending.filter(t=>t.org_id===org&&(t.responsavel_id===session?.user.id||(!t.responsavel_id&&role==='admin'))).map(t=>{const days=t.vencimento?daysUntil(t.vencimento):null;const urgent=t.prioridade==='alta'||(days!==null&&days<=7);return {...t,urgent,days,key:t.id+':'+t.responsavel_id+':'+t.updated_at,label:days!==null&&days<=0?(days===0?'Vence hoje':'Vencida')+(t.prazo_definitivo?'':' — prazo a confirmar'):t.prioridade==='alta'?'Prioridade alta':days!==null&&days<=7?'Vence em '+days+' dias'+(t.prazo_definitivo?'':' — prazo a confirmar'):'Tarefa atribuída'};});const critical=alerts.filter(t=>t.urgent);const scope=org+':'+session?.user.id;const unread=alerts.filter(t=>!seen[scope+':'+t.key]).length;
  if(!configured)return <div className="setup"><div className="brand"><span className="brand-mark">M</span> METON FISCAL</div><h1>Configuração do banco pendente</h1><p>O código foi migrado, mas ainda não existe um Supabase independente configurado para este ambiente.</p><p>Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> na Vercel para habilitar a autenticação.</p></div>;
  if(authLoading)return <div className="loading-screen">Iniciando MetOn Fiscal...</div>;
  if(!session)return <Auth onDone={()=>{}}/>;
@@ -74,15 +75,15 @@ export default function App(){
   <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
    <div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b><small>INTELIGENTE</small></span></div>
    <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>Org(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
-   <nav>{nav.map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'selected':'')} onClick={()=>{Page(id);Mobile(false)}}><Icon size={18}/><span>{label}</span>{id==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>)}</nav>
+   <nav>{nav.map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'selected':'')} onClick={()=>{Page(id);Mobile(false)}}><Icon size={18}/><span>{label}</span>{id==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{id==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>)}</nav>
    <div className="sidebar-footer"><span className="role">{role.toUpperCase()}</span><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Encerrar sessão</button></div>
   </aside>
   {mobile&&<button className="menu-backdrop" aria-label="Fechar menu" onClick={()=>Mobile(false)}/>}
   <main className="workspace-main">
-   <header className="topbar"><button className="mobile-toggle" aria-label="Abrir navegação" onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><span className="user-initial">{(session.user.email||'U')[0].toUpperCase()}</span></div></header>
+   <header className="topbar"><button className="mobile-toggle" aria-label="Abrir navegação" onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>Page("notifications")}><Bell size={18}/>{unread>0&&<small>{unread}</small>}</button><span className="user-initial">{(session.user.email||'U')[0].toUpperCase()}</span></div></header>
    {error&&<div className="alert error withclose" role="alert"><TriangleAlert size={17}/>{error}<button aria-label="Fechar erro" onClick={()=>X('')}>×</button></div>}
    {notice&&<div className="alert good withclose" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>N('')}>×</button></div>}
-   <div className="content"><View {...content}/></div>
+   <div className="content">{page==='notifications'?<div className="panel"><h2>Central de notificações</h2><p>Suas tarefas em aberto e alertas de vencimento.</p>{alerts.map(t=><div key={t.key} className={'alert '+(t.urgent?'error':'good')}><b>{t.label}</b> — {t.titulo} · {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'} <button onClick={()=>{Seen(old=>({...old,[scope+':'+t.key]:true}));Page('tasks')}}>Abrir agenda</button><button onClick={()=>Seen(old=>({...old,[scope+':'+t.key]:true}))}>{seen[scope+':'+t.key]?'Lida':'Marcar como lida'}</button></div>)}{!alerts.length&&<p>Nenhuma notificação pendente.</p>}</div>:<View {...content}/>}</div>{critical.length>0&&dismissed!==scope&&<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true"><header><h3>Alertas prioritários · {critical.length}</h3></header><div className="knowledge">{critical.slice(0,10).map(t=><div className="alert error" key={t.key}><b>{t.label}</b><p>{t.titulo} — {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'}</p></div>)}<button className="primary" onClick={()=>{DS(scope);Page('notifications')}}>Ver central de notificações</button> <button className="secondary" onClick={()=>DS(scope)}>Fechar aviso</button></div></section></div>}
    <footer className="app-footer">MetOn Fiscal Inteligente · Registros sujeitos à validação técnica e conferência em fontes oficiais · Dados restritos ao escritório</footer>
   </main>
  </div>;
