@@ -1,0 +1,6 @@
+create table public.task_files (id uuid primary key default gen_random_uuid(), org_id uuid not null references public.organizations(id), task_id uuid not null references public.tasks(id) on delete cascade, nome text not null, tipo text not null, storage_path text not null unique, created_at timestamptz not null default now(), check(split_part(storage_path,'/',1)=org_id::text and split_part(storage_path,'/',2)='tarefas' and split_part(storage_path,'/',3)=task_id::text));
+alter table public.task_files enable row level security;
+grant select,insert on public.task_files to authenticated;
+create policy task_files_read on public.task_files for select to authenticated using(public.is_member(org_id));
+create policy task_files_insert on public.task_files for insert to authenticated with check(public.can_write(org_id) and exists(select 1 from public.tasks t where t.id=task_id and t.org_id=task_files.org_id));
+alter table public.tasks add column if not exists portal_url text, add column if not exists portal_caminho text;
