@@ -1,0 +1,2 @@
+alter table public.certidoes add column if not exists pdf_path text, add column if not exists pdf_nome text;
+alter table public.certidoes add constraint cert_pdf_path_scope check (pdf_path is null or (split_part(pdf_path,'/',1)=org_id::text and split_part(pdf_path,'/',2)=company_id::text and split_part(pdf_path,'/',3)='certidoes' and lower(right(pdf_path,4))='.pdf'));
