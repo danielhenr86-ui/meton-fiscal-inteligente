@@ -1,16 +1,17 @@
+import TeamChat from './TeamChat';
 import ClientFees from './ClientFees';
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
-import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell} from 'lucide-react';
+import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle} from 'lucide-react';
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,Reports} from './views';
 
 const nav=[
-['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['companies','Empresas',Building2],['fees','Honorários e serviços',ClipboardCheck],['tasks','Pendências e agenda',CalendarDays],['obligations','Obrigações',ClipboardCheck],['audits','Auditoria',ShieldCheck],['certificates','Certidões',FileBadge],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users]
+['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['fees','Honorários e serviços',ClipboardCheck],['tasks','Pendências e agenda',CalendarDays],['obligations','Obrigações',ClipboardCheck],['audits','Auditoria',ShieldCheck],['certificates','Certidões',FileBadge],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users]
 ];
 const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','change_log','memberships','client_services','fee_charges','client_contact_agenda'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
-const sections={fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
+const sections={chat:TeamChat,fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
 
 function Auth({onDone}){
  const [mode,changeMode]=useState('login'),[email,E]=useState(''),[password,P]=useState(''),[name,N]=useState(''),[office,O]=useState('Meu escritório'),[busy,B]=useState(false),[error,X]=useState(''),[info,I]=useState('');
