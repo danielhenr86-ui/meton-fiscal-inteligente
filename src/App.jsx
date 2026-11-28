@@ -24,8 +24,8 @@ function Auth({onDone,theme,toggle}){
    else{const{error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;onDone();}
   }catch(err){X(err.message||'Não foi possível autenticar.')}finally{B(false);}
  }
- return <main className="login-shell"><div className="login-aside"><div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div><h1>Controle contábil com rastreabilidade.</h1><p>Carteira de clientes, conformidade, prazos e trabalho técnico em uma única central.</p><div className="login-features"><span>Gestão de empresas</span><span>Revisão e evidências</span><span>Regras tributárias verificadas</span></div></div><div className="login-card"><div className="login-theme"><ThemeToggle theme={theme} toggle={toggle}/></div><span className="eyebrow">ACESSO RESTRITO</span><h2>{mode==='login'?'Entrar na plataforma':mode==='signup'?'Criar escritório':'Recuperar acesso'}</h2><p>Dados protegidos por autenticação e isolamento entre organizações.</p><form onSubmit={submit}>
- {mode==='signup'&&<><label>Seu nome<input required value={name} onChange={e=>N(e.target.value)} placeholder="Nome completo"/></label><label>Nome do escritório<input required value={office} onChange={e=>O(e.target.value)} placeholder="Nome da organização"/></label></>}
+ return <main className="login-shell"><div className="login-aside"><div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div><h1>Controle contábil com rastreabilidade.</h1><p>Carteira de clientes, conformidade, prazos e trabalho técnico em uma única central.</p><div className="login-features"><span>Gestão de empresas</span><span>Revisão e evidências</span><span>Regras tributárias verificadas</span></div></div><div className="login-card"><div className="login-theme"><ThemeToggle theme={theme} toggle={toggle}/></div><span className="eyebrow">ACESSO RESTRITO</span><h2>{mode==='login'?'Entrar na plataforma':mode==='signup'?'Cadastro de colaborador':'Recuperar acesso'}</h2><p>Dados protegidos por autenticação e isolamento entre organizações.</p><form onSubmit={submit}>
+ {mode==='signup'&&<><label>Seu nome<input required value={name} onChange={e=>N(e.target.value)} placeholder="Nome completo"/></label><p>Seu cadastro será vinculado ao Meu escritório Meton e aguardará aprovação.</p></>}
  <label>E-mail profissional<input required type="email" value={email} onChange={e=>E(e.target.value)} autoComplete="email"/></label>
  {mode!=='reset'&&<label>Senha<input required minLength={6} type="password" value={password} onChange={e=>P(e.target.value)} autoComplete={mode==='signup'?'new-password':'current-password'}/></label>}
  {error&&<p className="alert error" role="alert">{error}</p>}{info&&<p className="alert good" role="status">{info}</p>}
@@ -45,7 +45,7 @@ export default function App(){
   if(!session){M([]);Org('');D(initialData);DS('');Seen({});return;}
   let cancelled=false;
   (async()=>{
-   const{data:ms,error}=await supabase.from('memberships').select('id,org_id,role').eq('user_id',session.user.id);
+   const{data:ms,error}=await supabase.from('memberships').select('id,org_id,role,approved').eq('user_id',session.user.id);
    if(cancelled)return;if(error){X('Falha ao carregar vínculo com escritório: '+error.message);return;}
    M(ms||[]);
    if(ms?.length){const ids=ms.map(x=>x.org_id);const {data:organizations,error:e}=await supabase.from('organizations').select('id,nome').in('id',ids);if(!cancelled){if(e)X(e.message);Orgs(organizations||[]);Org(old=>ids.includes(old)?old:ids[0]);}}
@@ -74,6 +74,7 @@ export default function App(){
  if(!configured)return <div className="setup"><div className="brand"><span className="brand-mark">M</span> METON FISCAL</div><h1>Configuração do banco pendente</h1><p>O código foi migrado, mas ainda não existe um Supabase independente configurado para este ambiente.</p><p>Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> na Vercel para habilitar a autenticação.</p></div>;
  if(authLoading)return <div className="loading-screen">Iniciando MetOn Fiscal...</div>;
  if(!session)return <Auth onDone={()=>{}} theme={theme} toggle={toggle}/>;
+ if(memberships.length&&memberships.every(m=>!m.approved))return <div className="setup"><h2>Cadastro aguardando aprovação</h2><p>Você já está vinculado ao Meu escritório Meton. Aguarde a liberação do administrador.</p><button onClick={()=>window.location.reload()}>Verificar liberação</button><button onClick={()=>supabase.auth.signOut()}>Sair</button></div>;
  if(!org)return <div className="setup"><h2>Escritório não encontrado</h2><p>A autenticação foi concluída, mas seu usuário não possui organização vinculada. Confira se a migração e o gatilho de criação de conta foram instalados no banco.</p>{error&&<p className="alert error">{error}</p>}<button onClick={()=>supabase.auth.signOut()}>Sair</button></div>;
  return <div className="shell">
   <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
