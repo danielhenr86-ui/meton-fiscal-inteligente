@@ -82,3 +82,5 @@ html[data-theme=dark] .pill:is(.concluida,.ok,.negativa,.verificada,.ativa){back
 html[data-theme=dark] .pill:is(.pendente,.rascunho,.normal,.aberto){background:#4a4126;color:#f3dc96}
 html[data-theme=dark] .pill:is(.alta,.alto,.divergencia,.em_revisao,.em_andamento){background:#513923;color:#ffd0a0}
 html[data-theme=dark] .pill:is(.cancelada,.vencida,.positiva){background:#512e2c;color:#ffc1bb}
+
+.chat-notice{display:flex;justify-content:flex-end;padding:10px 16px 0}.chat-notice button{display:flex;align-items:center;gap:8px;border-color:#27a974;font-size:13px;max-width:100%;text-align:left}.chat-notice svg{flex:none}.chat-notice button span{font-weight:800;margin-left:5px}.chat-notice button:hover{border-color:#15845a}@media(max-width:480px){.chat-notice button{width:100%;justify-content:flex-start}.chat-notice button span{margin-left:auto}}
