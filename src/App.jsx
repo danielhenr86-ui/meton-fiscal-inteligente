@@ -83,7 +83,7 @@ export default function App(){
   <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
    <div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b><small>INTELIGENTE</small></span></div>
    <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>Org(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
-   <nav>{nav.map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'selected':'')} onClick={()=>{Page(id);Mobile(false)}}><Icon size={18}/><span>{label}</span>{id==='chat'&&chatUnread>0&&<small className="nav-counter">{chatUnread>99?'99+':chatUnread}</small>}{id==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{id==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>)}</nav>
+   <nav>{[...nav].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{sensitivity:'base'})).map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'selected':'')} onClick={()=>{Page(id);Mobile(false)}}><Icon size={18}/><span>{label}</span>{id==='chat'&&chatUnread>0&&<small className="nav-counter">{chatUnread>99?'99+':chatUnread}</small>}{id==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{id==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>)}</nav>
    <div className="sidebar-footer"><span className="role">{role.toUpperCase()}</span><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Encerrar sessão</button></div>
   </aside>
   {mobile&&<button className="menu-backdrop" aria-label="Fechar menu" onClick={()=>Mobile(false)}/>}
