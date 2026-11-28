@@ -1,0 +1,9 @@
+alter table public.memberships add column approved boolean not null default true;
+create or replace function public.is_member(_org uuid) returns boolean language sql stable security definer set search_path=public as $$select exists(select 1 from public.memberships where org_id=_org and user_id=auth.uid() and approved)$$;
+create or replace function public.has_org_role(_org uuid,_roles public.org_role[]) returns boolean language sql stable security definer set search_path=public as $$select exists(select 1 from public.memberships where org_id=_org and user_id=auth.uid() and approved and role=any(_roles))$$;
+create policy membership_self_read on public.memberships for select to authenticated using(user_id=auth.uid());
+create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$begin insert into public.profiles(id,nome,email) values(new.id,coalesce(new.raw_user_meta_data->>'nome',split_part(new.email,'@',1)),new.email) on conflict(id) do nothing; insert into public.memberships(org_id,user_id,role,approved) values('9a075a36-c237-4980-a6c8-1c6fdfa7d19d',new.id,'analista',false); return new; end$$;
+insert into public.memberships(org_id,user_id,role,approved) select '9a075a36-c237-4980-a6c8-1c6fdfa7d19d',user_id,'analista',false from public.memberships where org_id='a3ba840f-307b-48f4-bbe8-fc0f482209a5' on conflict do nothing;
+delete from public.organizations where id='a3ba840f-307b-48f4-bbe8-fc0f482209a5';
+alter table public.organizations add constraint single_meton_org check(id='9a075a36-c237-4980-a6c8-1c6fdfa7d19d'::uuid);
+revoke insert,delete on public.organizations from anon,authenticated;
