@@ -34,13 +34,16 @@ export default function ObligationEngine({data,org,role,canWrite,session,reload,
   if(!canWrite||busy)return;
   B(true);
   try{
-   const comp=competencia+'-01';
    const candidates=[];
    for(const company of companies){
     for(const rule of rules){
      if(!scopeMatches(rule,company))continue;
      const obligation=obById[rule.obligation_id];
      if(!obligation)continue;
+     const periodicidade=String(obligation.periodicidade||'').toLowerCase();
+     if(periodicidade==='anual'&&competencia.slice(5,7)!=='12')continue;
+     if(periodicidade!=='anual'&&periodicidade!=='mensal')continue;
+     const comp=periodicidade==='anual'?competencia.slice(0,4)+'-12-31':competencia+'-01';
      const companyEvents=events.filter(e=>e.company_id===company.id&&e.competencia?.slice(0,7)===competencia.slice(0,7)&&e.confirmado);
      let status='pendente_revisao',motivo='Compatibilidade cadastral preliminar. Confirme atividade, fatos geradores, dispensas e exceções.';
      if(rule.status!=='verificada'){
@@ -50,14 +53,27 @@ export default function ObligationEngine({data,org,role,canWrite,session,reload,
      }else if(rule.exige_movimentacao&&!companyEvents.length){
       status='pendente_dados';motivo='A regra depende de movimentação, mas não há evento confirmado para a competência. Ausência de registro não significa ausência de movimento.';
      }
-     candidates.push({org_id:org,company_id:company.id,obligation_id:obligation.id,rule_id:rule.id,rule_version:rule.versao,rule_status_snapshot:rule.status,competencia:comp,status,motivo,fatos_snapshot:{regime:company.regime,cnae_principal:company.cnae_principal,cnaes_secundarios:company.cnaes_secundarios||[],uf:company.uf,municipio:company.municipio,possui_folha:company.possui_folha,retencoes:company.retencoes||[],eventos_confirmados:companyEvents.map(e=>({id:e.id,tipo:e.tipo_evento,origem:e.origem}))}});
+     candidates.push({org_id:org,company_id:company.id,obligation_id:obligation.id,rule_id:rule.id,rule_version:rule.versao,rule_status_snapshot:rule.status,competencia:comp,status,motivo,fatos_snapshot:{periodicidade,regime:company.regime,cnae_principal:company.cnae_principal,cnaes_secundarios:company.cnaes_secundarios||[],uf:company.uf,municipio:company.municipio,possui_folha:company.possui_folha,retencoes:company.retencoes||[],eventos_confirmados:companyEvents.map(e=>({id:e.id,tipo:e.tipo_evento,origem:e.origem}))}});
     }
    }
-   if(!candidates.length){notify('Nenhuma combinação de empresa e regra corresponde aos filtros cadastrais.');return;}
-   const {data:inserted,error}=await supabase.from('obligation_assessments').upsert(candidates,{onConflict:'org_id,company_id,rule_id,competencia',ignoreDuplicates:true}).select('id');
-   if(error)throw error;
+   if(!candidates.length){notify('Nenhuma regra mensal/anual corresponde à competência selecionada e aos filtros cadastrais.');return;}
+   const compSet=[...new Set(candidates.map(x=>x.competencia))],existingRows=[];
+   for(const comp of compSet){const {data:found,error}=await supabase.from('obligation_assessments').select('*').eq('org_id',org).eq('competencia',comp);if(error)throw error;existingRows.push(...(found||[]));}
+   const byKey=new Map(existingRows.map(x=>[x.company_id+'|'+x.rule_id+'|'+x.competencia,x]));
+   const fresh=candidates.filter(x=>!byKey.has(x.company_id+'|'+x.rule_id+'|'+x.competencia));
+   const refreshable=['regra_nao_verificada','pendente_dados','pendente_revisao'];
+   for(const item of candidates){
+    const old=byKey.get(item.company_id+'|'+item.rule_id+'|'+item.competencia);
+    if(!old||old.generated_task_id||!refreshable.includes(old.status))continue;
+    if(old.rule_version!==item.rule_version||old.rule_status_snapshot!==item.rule_status_snapshot||old.status!==item.status){
+     const {error}=await supabase.from('obligation_assessments').update({...item,vencimento_estimado:null,prazo_definitivo:false,evidencia_revisao:null,revisado_por:null,revisado_em:null,generated_task_id:null}).eq('id',old.id);
+     if(error)throw error;
+    }
+   }
+   let inserted=[];
+   if(fresh.length){const {data:created,error}=await supabase.from('obligation_assessments').upsert(fresh,{onConflict:'org_id,company_id,rule_id,competencia',ignoreDuplicates:true}).select('id');if(error)throw error;inserted=created||[];}
    await reload();
-   notify((inserted?.length||0)+' análise(s) adicionada(s) à fila. Registros existentes foram preservados.');
+   notify(inserted.length+' análise(s) nova(s); fila existente atualizada somente quando ainda não revisada e sem tarefa vinculada.');
   }catch(e){showError(e.message||'Não foi possível preparar a fila.');}finally{B(false);}
  }
  async function addEvent(e){
@@ -103,7 +119,7 @@ export default function ObligationEngine({data,org,role,canWrite,session,reload,
  }
  return <><div className="section-head"><div><span className="eyebrow">APLICABILIDADE · COMPETÊNCIAS · MOVIMENTAÇÃO</span><h2>Motor de obrigações</h2><p>Preparação automática da fila, com revisão humana obrigatória.</p></div></div>
  <div className="metrics"><div className="metric"><div className="metric-top">Empresas ativas</div><strong>{companies.length}</strong><small>Todas as empresas ativas, sem cadastros de demonstração</small></div><div className="metric"><div className="metric-top">Regras não verificadas</div><strong>{rulesPending}</strong><small>Não produzem vencimentos definitivos</small></div><div className="metric"><div className="metric-top">Análises na fila</div><strong>{assessments.length}</strong><small>Por empresa, regra e competência</small></div><div className="metric"><div className="metric-top">Eventos na competência</div><strong>{asyncEventCount}</strong><small>Inclui eventos confirmados e pendentes</small></div></div>
- <div className="panel"><div className="panel-title"><h3>Preparar análises por competência</h3><CalendarDays size={19}/></div><div className="form-grid"><label className="field">Competência<input type="month" value={competencia.slice(0,7)} onChange={e=>SC(e.target.value+'-01')}/></label><div className="field"><span>Escopo</span><p>Todas as empresas ativas × regras não revogadas, respeitando regime, CNAE e jurisdição cadastrados.</p></div></div><div className="inline-actions"><button className="primary" disabled={!canWrite||busy} onClick={prepareQueue}><RefreshCw size={15}/> {busy?'Preparando...':'Preparar fila de revisão'}</button><button className="secondary" disabled={!canWrite} onClick={()=>EO(true)}><Plus size={15}/> Registrar movimentação</button></div><p className="note">A preparação não cria tarefas nem calcula vencimentos. Regras em rascunho permanecem na fila como “Regra não verificada”. Sem XML/relatório confirmado, o sistema não presume ausência de movimento.</p></div>
+ <div className="panel"><div className="panel-title"><h3>Preparar análises por competência</h3><CalendarDays size={19}/></div><div className="form-grid"><label className="field">Competência<input type="month" value={competencia.slice(0,7)} onChange={e=>SC(e.target.value+'-01')}/></label><div className="field"><span>Escopo</span><p>Todas as empresas ativas × regras não revogadas, respeitando regime, CNAE e jurisdição cadastrados.</p></div></div><div className="inline-actions"><button className="primary" disabled={!canWrite||busy} onClick={prepareQueue}><RefreshCw size={15}/> {busy?'Preparando...':'Preparar fila de revisão'}</button><button className="secondary" disabled={!canWrite} onClick={()=>EO(true)}><Plus size={15}/> Registrar movimentação</button></div><p className="note">A preparação não cria tarefas nem calcula vencimentos. Obrigações anuais só entram na competência de encerramento (dezembro); mensais entram mês a mês. Regras em rascunho permanecem como “Regra não verificada”. Sem XML/relatório confirmado, o sistema não presume ausência de movimento.</p></div>
  <div className="panel"><div className="list-controls multi"><strong>Fila de análises ({rows.length})</strong><select value={filter} onChange={e=>F(e.target.value)}><option value="">Todos os status</option>{Object.entries(titleStatus).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
  <div className="table-scroll"><table><thead><tr><th>Empresa / obrigação</th><th>Competência</th><th>Regra</th><th>Status</th><th>Prazo</th><th>Ações</th></tr></thead><tbody>{rows.map(a=>{const c=companyById[a.company_id]||data.companies.find(x=>x.id===a.company_id),o=obById[a.obligation_id],r=rules.find(x=>x.id===a.rule_id);return <tr key={a.id}><td><b>{c?.razao_social||'Empresa indisponível'}</b><small>{o?.codigo} · {o?.nome||'Obrigação'}</small></td><td>{fmt(a.competencia)}</td><td>v{a.rule_version} · {a.rule_status_snapshot}</td><td><span className="pill">{titleStatus[a.status]||a.status}</span></td><td>{a.prazo_definitivo?fmt(a.vencimento_estimado):a.vencimento_estimado?'Estimado: '+fmt(a.vencimento_estimado):'Não calculado'}</td><td><div className="inline-actions">{canReview&&<button onClick={()=>openReview(a)}>Revisar</button>}{canReview&&a.status==='aplicavel'&&!a.generated_task_id&&<button onClick={()=>generateTask(a)}>Gerar tarefa</button>}{a.generated_task_id&&<span className="verified">Tarefa vinculada</span>}</div></td></tr>})}</tbody></table></div>{!rows.length&&<p className="muted">Nenhuma análise nesta competência. Prepare a fila para iniciar.</p>}</div>
  {eventOpen&&<div className="modal-backdrop"><div className="modal"><header><h3>Registrar movimentação da empresa</h3><button className="close" onClick={()=>EO(false)}>×</button></header><form className="form" onSubmit={addEvent}><label className="field">Empresa<select name="company_id" required>{companies.map(c=><option key={c.id} value={c.id}>{c.razao_social}</option>)}</select></label><div className="form-grid"><label className="field">Competência<input name="competencia" type="date" defaultValue={competencia} required/></label><label className="field">Tipo de evento<select name="tipo_evento">{Object.entries(eventsLabel).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="field">Origem<select name="origem"><option value="manual">Confirmação manual</option><option value="xml">XML fiscal</option><option value="relatorio">Relatório / ERP</option></select></label><label className="field">Referência externa<input name="referencia_externa" placeholder="Chave, protocolo ou arquivo"/></label></div><label className="field">Descrição<input name="descricao" required placeholder="Ex.: 12 NF-e emitidas; relatório de serviços recebido"/></label><label className="field">Nome do arquivo (se houver)<input name="arquivo_nome" placeholder="relatorio-2026-11.csv"/></label><label className="checklabel"><input type="checkbox" name="confirmado"/> Confirmo que conferi a informação e sua competência</label><p className="note">Nesta versão, XML e relatórios são registrados com origem e referência informadas pelo usuário. A leitura automática e conciliação de arquivos será uma etapa separada; não marque confirmação sem conferir o documento.</p><div className="modal-actions"><button type="button" className="secondary" onClick={()=>EO(false)}>Cancelar</button><button className="primary" disabled={busy}>Registrar evento</button></div></form></div></div>}
