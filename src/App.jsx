@@ -15,6 +15,14 @@ const entities=['companies','tasks','obligations','rules','audit_checklists','au
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
 const sections={'obligation-engine':ObligationEngine,compliance:DocumentCompliance,chat:TeamChat,fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team,profile:UserProfile};
 
+async function claimActiveSession(current){
+ if(!current)return null;
+ let clientId='';
+ try{clientId=localStorage.getItem('meton-client-instance')||'';if(!clientId){clientId=crypto.randomUUID();localStorage.setItem('meton-client-instance',clientId);}}catch{clientId=crypto.randomUUID();}
+ const {data,error}=await supabase.rpc('claim_active_session',{_client_id:clientId});
+ if(error||data!==true){await supabase.auth.signOut({scope:'local'});return null;}
+ return current;
+}
 function ThemeToggle({theme,toggle}){return <button type="button" className="theme-toggle icon-button" onClick={toggle} aria-label={theme==='dark'?'Ativar tema claro':'Ativar tema escuro'} title={theme==='dark'?'Tema claro':'Tema escuro'}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>}
 function Auth({onDone,theme,toggle}){
  const [mode,changeMode]=useState('login'),[email,E]=useState(''),[password,P]=useState(''),[name,N]=useState(''),[office,O]=useState('Meu escritório'),[busy,B]=useState(false),[error,X]=useState(''),[info,I]=useState('');
@@ -41,8 +49,8 @@ export default function App(){
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>X(current=>current===error?'':current),10000);return()=>clearTimeout(timer)},[error]);
  useEffect(()=>{
   if(!configured){AL(false);return;}
-  supabase.auth.getSession().then(({data})=>{S(data.session);AL(false)}).catch(e=>{X(e.message);AL(false)});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_,session)=>{S(session);AL(false)});
+  supabase.auth.getSession().then(async({data})=>{const active=await claimActiveSession(data.session);S(active);AL(false);if(data.session&&!active)X('Sua sessão foi substituída por outro navegador ou dispositivo. Entre novamente se necessário.');}).catch(e=>{X(e.message);AL(false)});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,current)=>{if(event==='SIGNED_OUT'){S(null);AL(false);return;}if(event==='SIGNED_IN'||event==='INITIAL_SESSION'){setTimeout(async()=>{const active=await claimActiveSession(current);S(active);AL(false);if(current&&!active)X('Sua sessão foi substituída por outro navegador ou dispositivo.');},0);}else if(current){S(current);AL(false);}});
   return()=>subscription.unsubscribe();
  },[]);
  useEffect(()=>{
@@ -66,9 +74,9 @@ export default function App(){
   }));
   const next={};const failures=[];
   for(const [t,rows,e]of results){next[t]=rows;if(e)failures.push(t+': '+(e.message||'erro'));}
-  const ids=next.memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
+  const ids=next.memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
  }
- useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!org||!session)return;const id=setInterval(()=>{if(!document.hidden)reload()},60000);return()=>clearInterval(id)},[org,session?.user.id]);
+ useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!session)return;const timer=setInterval(async()=>{const {data:valid,error}=await supabase.rpc('is_active_session');if(!error&&valid===false){await supabase.auth.signOut({scope:'local'});X('Sessão encerrada porque sua conta foi acessada em outro navegador ou dispositivo.');}},15000);return()=>clearInterval(timer)},[session?.user.id]);useEffect(()=>{if(!org||!session)return;const id=setInterval(()=>{if(!document.hidden)reload()},60000);return()=>clearInterval(id)},[org,session?.user.id]);
  const [chatNotice,CN]=useState({scope:'',count:0}),[chatAudio,CA]=useState(null); async function enableChatSound(){try{if('Notification' in window){const permission=await Notification.requestPermission();if(permission==='granted'){N('Notificações do sistema ativadas.');}else N('Permita notificações nas configurações do dispositivo.');}const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Áudio indisponível');const ctx=chatAudio||new C();await ctx.resume();CA(ctx);N('Som do chat ativado.');}catch(e){X(e.message)}}const chatScope=org+':'+session?.user.id;const approved=memberships.some(m=>m.org_id===org&&m.approved);
  useEffect(()=>{CN({scope:chatScope,count:0});if(!org||!session||!approved)return;let live=true,running=false;const key='meton-chat-seen:'+chatScope;let seenAt='',soundAt='';const soundKey='meton-chat-sound:'+chatScope;try{seenAt=localStorage.getItem(key)||'';soundAt=localStorage.getItem(soundKey)||seenAt}catch{};async function check(){if(running)return;running=true;try{let q=supabase.from('team_chat').select('id,created_at',{count:'exact'}).eq('org_id',org).neq('sender_id',session.user.id).order('created_at',{ascending:false}).limit(1);if(seenAt)q=q.gt('created_at',seenAt);const {data:messages,count,error}=await q;if(!live||error)return;if(messages?.length&&messages[0].created_at>soundAt&&'Notification' in window&&Notification.permission==='granted'&&'serviceWorker' in navigator){try{const reg=await navigator.serviceWorker.getRegistration();if(reg){await reg.showNotification('MetOn Fiscal — nova mensagem',{body:'Você recebeu uma mensagem no chat interno.',tag:'chat-'+messages[0].id,icon:'/icon.svg',silent:false});soundAt=messages[0].created_at;try{localStorage.setItem(soundKey,soundAt)}catch{}}}catch{}}if(messages?.length&&chatAudio?.state==='running'&&messages[0].created_at>soundAt){try{const t=chatAudio.currentTime,o=chatAudio.createOscillator(),g=chatAudio.createGain();o.type='sine';o.frequency.setValueAtTime(880,t);o.frequency.setValueAtTime(1175,t+.12);g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.28);o.connect(g);g.connect(chatAudio.destination);o.start(t);o.stop(t+.3);soundAt=messages[0].created_at;try{localStorage.setItem(soundKey,soundAt)}catch{}}catch{}}if(page==='chat'&&messages?.length){seenAt=messages[0].created_at;try{localStorage.setItem(key,seenAt)}catch{}CN({scope:chatScope,count:0});}else CN({scope:chatScope,count:count||0});}finally{running=false}}check();const timer=setInterval(check,5000);return()=>{live=false;clearInterval(timer)}},[chatScope,page,approved,chatAudio]);const chatUnread=chatNotice.scope===chatScope?chatNotice.count:0;
  const role=memberships.find(m=>m.org_id===org)?.role||'analista';
