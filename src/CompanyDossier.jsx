@@ -12,7 +12,7 @@ export default function CompanyDossier({company,org,data,canWrite,reload}){
  const filtered=rows.filter(d=>(!category||d.tipo===category)&&[d.titulo,d.tipo,d.source].join(' ').toLowerCase().includes(query.toLowerCase()));
  const duplicate=month&&data.documents.some(d=>d.company_id===company.id&&d.tipo==='Guia'&&String(d.competencia||'').slice(0,7)===month&&(d.observacoes||'').includes('[DAS-MEI]'));
  async function copyCnpj(){try{await navigator.clipboard.writeText(digits(company.cnpj));CS('CNPJ copiado. Cole no PGMEI.')}catch{CS('Não foi possível copiar automaticamente. CNPJ: '+digits(company.cnpj))}}
- function openPGMEI(){if(!month){E('Selecione a competência antes de abrir o PGMEI.');return;}const w=window.open(pgmeiUrl,'_blank','noopener,noreferrer');if(!w){E('O navegador bloqueou a nova aba. Autorize pop-ups para este aplicativo e tente novamente.');return;}PO(true);E('');}
+ function openPGMEI(){if(!month){E('Selecione a competência antes de abrir o PGMEI.');return;}const w=window.open(pgmeiUrl,'_blank');if(!w){E('O navegador bloqueou a nova aba. Autorize pop-ups para este aplicativo e tente novamente.');return;}try{w.opener=null}catch{}PO(true);E('');}
  async function upload(e){
   e.preventDefault();if(busy)return;B(true);E('');
   try{
