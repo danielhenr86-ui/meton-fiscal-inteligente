@@ -1,13 +1,69 @@
 import React,{useState,useEffect} from 'react';
 import {supabase} from './supabase';
 import {auditUpload} from './documentAudit';
+
 const types=['Contrato social','Alteração contratual','Consolidação contratual','Ata','Procuração','Cartão CNPJ','Ficha cadastral','Inscrição estadual','Inscrição municipal','QSA','Alvará','Licença','Certidão','Declaração','Guia','Recibo','Comprovante','Balanço','DRE','Balancete','Escrituração','Documento trabalhista','Contrato de serviços','Outro'];
+const pgmeiUrl='https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/pgmei.app/Identificacao';
+const digits=s=>String(s||'').replace(/\\D/g,'');
 export default function CompanyDossier({company,org,data,canWrite,reload}){
-const [busy,B]=useState(false),[error,E]=useState(''),[query,Q]=useState(''),[category,C]=useState(''),[taskFiles,T]=useState([]),[adding,A]=useState(false),[meiMode,MM]=useState(false),[month,M]=useState(''),[copyStatus,CS]=useState('');
-useEffect(()=>{let live=true;const ids=data.tasks.filter(t=>t.company_id===company.id).map(t=>t.id);T([]);if(ids.length)supabase.from('task_files').select('*').eq('org_id',org).in('task_id',ids).then(({data,error})=>{if(live){if(error)E(error.message);else T(data||[])}});return()=>{live=false}},[company.id,org,data.tasks]);
-const rows=[...data.documents.filter(d=>d.company_id===company.id).map(d=>({...d,source:'Central documental'})),...data.certidoes.filter(d=>d.company_id===company.id&&d.pdf_path).map(d=>({...d,titulo:d.pdf_nome||d.tipo,tipo:'Certidão',storage_path:d.pdf_path,source:'Certidões'})),...taskFiles.map(d=>({...d,titulo:d.nome,source:'Pendências'}))];
-const filtered=rows.filter(d=>(!category||d.tipo===category)&&[d.titulo,d.tipo,d.source].join(' ').toLowerCase().includes(query.toLowerCase()));
-async function upload(e){e.preventDefault();if(busy)return;B(true);E('');try{const f=new FormData(e.currentTarget),file=f.get('arquivo');await auditUpload(file,{company,tipo:f.get('tipo'),competencia:f.get('competencia')});const path=org+'/'+company.id+'/'+crypto.randomUUID()+'/'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100);const {error:up}=await supabase.storage.from('documentos').upload(path,file,{contentType:'application/pdf',upsert:false});if(up)throw up;const {error}=await supabase.from('documents').insert({org_id:org,company_id:company.id,titulo:f.get('titulo'),tipo:f.get('tipo'),competencia:f.get('competencia')||null,storage_path:path,observacoes:f.get('observacoes')||null});if(error){await supabase.storage.from('documentos').remove([path]);throw error;}A(false);MM(false);await reload();}catch(e){E(e.message||'Falha no envio.')}finally{B(false)}}
-async function access(d,download){E('');const {data,error}=await supabase.storage.from('documentos').createSignedUrl(d.storage_path,120,download?{download:d.titulo.endsWith('.pdf')?d.titulo:d.titulo+'.pdf'}:{});if(error){E(error.message);return;}const a=document.createElement('a');a.href=data.signedUrl;a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();}
-return <div className="knowledge">{company.regime==='MEI'&&canWrite&&<section className="panel"><h3>Emissão DAS-MEI</h3><p>CNPJ: {company.cnpj}</p><label>Competência<input type="month" value={month} onChange={e=>M(e.target.value)}/></label><div className="inline-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(String(company.cnpj).replace(/\D/g,''));CS('CNPJ copiado.')}catch{CS('Copie o CNPJ exibido acima.')}}}>Copiar CNPJ</button><a className="primary" href="https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/pgmei.app/Identificacao" target="_blank" rel="noopener noreferrer">Abrir PGMEI oficial</a><button type="button" disabled={!month} onClick={()=>{MM(true);A(true)}}>Arquivar DAS emitido</button></div>{copyStatus&&<p role="status">{copyStatus}</p>}<p className="note">Informe o CNPJ no portal, conclua a verificação humana, selecione a competência, emita e baixe a guia. Retorne aqui para anexar o PDF. Emissão não comprova pagamento.</p></section>}<h3>Dossiê digital empresarial</h3><p>{rows.length} documento(s) vinculados · CNPJ {company.cnpj}</p><div className="list-controls multi"><input placeholder="Buscar documento" value={query} onChange={e=>Q(e.target.value)}/><select value={category} onChange={e=>C(e.target.value)}><option value="">Todos os tipos</option>{[...new Set(rows.map(d=>d.tipo))].map(x=><option key={x}>{x}</option>)}</select>{canWrite&&<button className="primary" onClick={()=>{MM(false);A(!adding)}}>{adding?'Cancelar':'Enviar documento'}</button>}</div>{adding&&<form key={meiMode?month:"manual"} className="form" onSubmit={upload}><label>Título<input required name="titulo" defaultValue={meiMode?"DAS-MEI "+month:""}/></label><label>Tipo<select name="tipo" defaultValue={meiMode?"Guia":types[0]}>{types.map(t=><option key={t}>{t}</option>)}</select></label><label>Competência ou data de referência<input type="date" name="competencia" defaultValue={meiMode&&month?month+"-01":""}/></label><label>PDF<input required type="file" accept=".pdf,application/pdf" name="arquivo"/></label><label>Observações / versão<textarea name="observacoes" defaultValue={meiMode?"Emitido manualmente no PGMEI oficial. Pagamento não confirmado.":""}/></label><p className="note">PDF pesquisável de até 12 MB. Conferência de CNPJ antes do envio.</p><button className="primary" disabled={busy}>{busy?'Conferindo e arquivando...':'Arquivar'}</button></form>}{error&&<p role="alert" className="alert error">{error}</p>}{filtered.map(d=><div className="panel" key={d.source+d.id}><b>{d.titulo}</b><p>{d.tipo} · {d.source} · {(d.created_at||d.emissao||'').slice(0,10)}</p>{d.observacoes&&<p>{d.observacoes}</p>}<div className="inline-actions"><button onClick={()=>access(d,false)}>Abrir PDF</button><button onClick={()=>access(d,true)}>Baixar PDF</button></div></div>)}{!filtered.length&&<p>Nenhum documento encontrado.</p>}</div>;
+ const [busy,B]=useState(false),[error,E]=useState(''),[query,Q]=useState(''),[category,C]=useState(''),[taskFiles,T]=useState([]),[adding,A]=useState(false),[meiMode,MM]=useState(false),[month,M]=useState(''),[copyStatus,CS]=useState(''),[pgmeiOpened,PO]=useState(false);
+ useEffect(()=>{let live=true;const ids=data.tasks.filter(t=>t.company_id===company.id).map(t=>t.id);T([]);if(ids.length)supabase.from('task_files').select('*').eq('org_id',org).in('task_id',ids).then(({data,error})=>{if(live){if(error)E(error.message);else T(data||[])}});return()=>{live=false}},[company.id,org,data.tasks]);
+ const rows=[...data.documents.filter(d=>d.company_id===company.id).map(d=>({...d,source:'Central documental'})),...data.certidoes.filter(d=>d.company_id===company.id&&d.pdf_path).map(d=>({...d,titulo:d.pdf_nome||d.tipo,tipo:'Certidão',storage_path:d.pdf_path,source:'Certidões'})),...taskFiles.map(d=>({...d,titulo:d.nome,source:'Pendências'}))];
+ const filtered=rows.filter(d=>(!category||d.tipo===category)&&[d.titulo,d.tipo,d.source].join(' ').toLowerCase().includes(query.toLowerCase()));
+ const duplicate=month&&data.documents.some(d=>d.company_id===company.id&&d.tipo==='Guia'&&String(d.competencia||'').slice(0,7)===month&&(d.observacoes||'').includes('[DAS-MEI]'));
+ async function copyCnpj(){try{await navigator.clipboard.writeText(digits(company.cnpj));CS('CNPJ copiado. Cole no PGMEI.')}catch{CS('Não foi possível copiar automaticamente. CNPJ: '+digits(company.cnpj))}}
+ function openPGMEI(){if(!month){E('Selecione a competência antes de abrir o PGMEI.');return;}const w=window.open(pgmeiUrl,'_blank','noopener,noreferrer');if(!w){E('O navegador bloqueou a nova aba. Autorize pop-ups para este aplicativo e tente novamente.');return;}PO(true);E('');}
+ async function upload(e){
+  e.preventDefault();if(busy)return;B(true);E('');
+  try{
+   const f=new FormData(e.currentTarget),file=f.get('arquivo'),competencia=f.get('competencia')||null,titulo=String(f.get('titulo')||'').trim();
+   if(meiMode){
+    if(!month)throw Error('Selecione a competência do DAS-MEI.');
+    if(duplicate)throw Error('Já existe um DAS-MEI arquivado para esta empresa e competência. Consulte o dossiê antes de enviar outra via.');
+    if(!competencia||competencia.slice(0,7)!==month)throw Error('A competência do documento não corresponde à competência selecionada.');
+   }
+   await auditUpload(file,{company,tipo:meiMode?'DAS':'Guia',competencia});
+   const path=org+'/'+company.id+'/'+crypto.randomUUID()+'/'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100);
+   const {error:up}=await supabase.storage.from('documentos').upload(path,file,{contentType:'application/pdf',upsert:false});if(up)throw up;
+   const notes=[f.get('observacoes')||null,meiMode?'[DAS-MEI] Emitido manualmente no PGMEI oficial. Pagamento não confirmado.':null].filter(Boolean).join(' ');
+   const {error}=await supabase.from('documents').insert({org_id:org,company_id:company.id,titulo,tipo:meiMode?'Guia':f.get('tipo'),competencia,storage_path:path,observacoes:notes||null});
+   if(error){await supabase.storage.from('documentos').remove([path]);throw error;}
+   A(false);MM(false);PO(false);await reload();
+  }catch(e){E(e.message||'Falha no envio.')}finally{B(false)}
+ }
+ async function access(d,download){E('');const filename=(d.titulo||'documento').toLowerCase().endsWith('.pdf')?d.titulo:d.titulo+'.pdf';const {data,error}=await supabase.storage.from('documentos').createSignedUrl(d.storage_path,120,download?{download:filename}:{});if(error){E(error.message);return;}const a=document.createElement('a');a.href=data.signedUrl;a.target='_blank';a.rel='noopener noreferrer';if(download)a.download=filename;document.body.appendChild(a);a.click();a.remove();}
+ return <div className="knowledge">
+  {company.regime==='MEI'&&canWrite&&<section className="panel">
+   <h3>Emissão e arquivamento do DAS-MEI</h3>
+   <p>Emissão gratuita pelo portal oficial. O operador realiza a verificação humana no PGMEI; o MetOn organiza e arquiva o PDF.</p>
+   <div className="form-grid">
+    <label className="field"><span>CNPJ da empresa</span><input readOnly value={company.cnpj||''}/></label>
+    <label className="field"><span>Competência</span><input type="month" value={month} onChange={e=>{M(e.target.value);E('');PO(false)}}/></label>
+   </div>
+   {duplicate&&<p className="alert error" role="alert">Já há um DAS-MEI identificado para esta competência no dossiê. Verifique o documento existente antes de emitir outra via.</p>}
+   <div className="inline-actions">
+    <button type="button" className="secondary" onClick={copyCnpj}>Copiar CNPJ</button>
+    <button type="button" className="primary" disabled={!month} onClick={openPGMEI}>Abrir PGMEI oficial <span aria-hidden="true">↗</span></button>
+    <button type="button" className="secondary" disabled={!month||!!duplicate} onClick={()=>{E('');MM(true);A(true)}}>Anexar DAS emitido</button>
+   </div>
+   {copyStatus&&<p role="status" className="note">{copyStatus}</p>}
+   {pgmeiOpened&&<p role="status" className="note">PGMEI aberto em outra aba. Informe o CNPJ, conclua o captcha, selecione a competência e baixe o PDF. Depois retorne a esta tela para anexar a guia.</p>}
+   <ol className="note"><li>Selecione a competência.</li><li>Copie o CNPJ e abra o PGMEI oficial.</li><li>Faça a validação humana e gere a guia.</li><li>Baixe o PDF e retorne ao MetOn para anexá-lo.</li></ol>
+   <p className="note">O arquivamento confere o CNPJ e o conteúdo textual do PDF. Não confirma quitação, autenticidade da arrecadação ou compensação bancária.</p>
+  </section>}
+  <h3>Dossiê digital empresarial</h3><p>{rows.length} documento(s) vinculados · CNPJ {company.cnpj}</p>
+  <div className="list-controls multi"><input placeholder="Buscar documento" value={query} onChange={e=>Q(e.target.value)}/><select value={category} onChange={e=>C(e.target.value)}><option value="">Todos os tipos</option>{[...new Set(rows.map(d=>d.tipo))].map(x=><option key={x}>{x}</option>)}</select>{canWrite&&<button className="primary" onClick={()=>{MM(false);A(!adding)}}>{adding?'Cancelar':'Enviar documento'}</button>}</div>
+  {adding&&<form key={meiMode?'mei-'+month:'manual'} className="form" onSubmit={upload}>
+   <label className="field"><span>Título</span><input required name="titulo" defaultValue={meiMode?'DAS-MEI '+month:''}/></label>
+   {!meiMode&&<label className="field"><span>Tipo</span><select name="tipo" defaultValue={types[0]}>{types.map(t=><option key={t}>{t}</option>)}</select></label>}
+   <label className="field"><span>Competência ou data de referência</span><input type="date" name="competencia" defaultValue={meiMode&&month?month+'-01':''} required={meiMode}/></label>
+   <label className="field"><span>Arquivo PDF</span><input required type="file" accept=".pdf,application/pdf" name="arquivo"/></label>
+   <label className="field"><span>Observações</span><textarea name="observacoes" defaultValue={meiMode?'Emitido manualmente no PGMEI oficial. Pagamento não confirmado.':''}/></label>
+   <p className="note">PDF pesquisável de até 12 MB. Para DAS-MEI, o sistema confere o CNPJ da empresa e solicita confirmação antes do arquivamento.</p>
+   <div className="inline-actions"><button type="button" className="secondary" onClick={()=>{A(false);MM(false)}}>Cancelar</button><button className="primary" disabled={busy||!!(meiMode&&duplicate)}>{busy?'Conferindo e arquivando...':'Conferir e arquivar PDF'}</button></div>
+  </form>}
+  {error&&<p role="alert" className="alert error">{error}</p>}
+  {filtered.map(d=><div className="panel" key={d.source+d.id}><b>{d.titulo}</b><p>{d.tipo} · {d.source} · {(d.created_at||d.emissao||'').slice(0,10)}</p>{d.observacoes&&<p>{d.observacoes}</p>}<div className="inline-actions"><button onClick={()=>access(d,false)}>Abrir PDF</button><button onClick={()=>access(d,true)}>Baixar PDF</button></div></div>)}
+  {!filtered.length&&<p>Nenhum documento encontrado.</p>}
+ </div>;
 }
