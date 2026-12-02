@@ -66,6 +66,8 @@ create index if not exists company_activity_events_confirmed
   on public.company_activity_events(org_id,confirmado,competencia);
 
 alter table public.obligation_assessments enable row level security;
+revoke all on public.obligation_assessments, public.company_activity_events from anon, public;
+grant select,insert,update on public.obligation_assessments, public.company_activity_events to authenticated;
 alter table public.company_activity_events enable row level security;
 create policy "membros leem avaliações de obrigações" on public.obligation_assessments
   for select to authenticated using (is_member(org_id));
@@ -129,13 +131,13 @@ begin
   if row(
     new.obligation_id,new.vigencia_inicio,new.vigencia_fim,new.regimes,new.cnaes,
     new.fatos_geradores,new.uf,new.municipio,new.excecoes,new.dia_vencimento,
-    new.meses_apos_competencia,new.fonte_oficial_url,new.tipo_prazo,
+    new.meses_apos_competencia,new.fonte_oficial_url,new.notas,new.tipo_prazo,
     new.exige_movimentacao,new.condicoes_aplicabilidade,new.fonte_consultada_em,
     new.referencia_normativa
   ) is distinct from row(
     old.obligation_id,old.vigencia_inicio,old.vigencia_fim,old.regimes,old.cnaes,
     old.fatos_geradores,old.uf,old.municipio,old.excecoes,old.dia_vencimento,
-    old.meses_apos_competencia,old.fonte_oficial_url,old.tipo_prazo,
+    old.meses_apos_competencia,old.fonte_oficial_url,old.notas,old.tipo_prazo,
     old.exige_movimentacao,old.condicoes_aplicabilidade,old.fonte_consultada_em,
     old.referencia_normativa
   ) then
