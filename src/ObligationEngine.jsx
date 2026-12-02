@@ -64,8 +64,11 @@ export default function ObligationEngine({data,org,role,canWrite,session,reload,
    const refreshable=['regra_nao_verificada','pendente_dados','pendente_revisao'];
    for(const item of candidates){
     const old=byKey.get(item.company_id+'|'+item.rule_id+'|'+item.competencia);
-    if(!old||old.generated_task_id||!refreshable.includes(old.status))continue;
-    if(old.rule_version!==item.rule_version||old.rule_status_snapshot!==item.rule_status_snapshot||old.status!==item.status){
+    if(!old||old.generated_task_id||old.status==='tarefa_gerada')continue;
+    const ruleChanged=old.rule_version!==item.rule_version||old.rule_status_snapshot!==item.rule_status_snapshot;
+    const canRefresh=refreshable.includes(old.status)||(old.status==='aplicavel'&&ruleChanged);
+    if(!canRefresh)continue;
+    if(ruleChanged||old.status!==item.status){
      const {error}=await supabase.from('obligation_assessments').update({...item,vencimento_estimado:null,prazo_definitivo:false,evidencia_revisao:null,revisado_por:null,revisado_em:null,generated_task_id:null}).eq('id',old.id);
      if(error)throw error;
     }
