@@ -31,6 +31,7 @@ export default function CompanyDossier({company,org,data,canWrite,reload}){
    A(false);MM(false);PO(false);await reload();
   }catch(e){E(e.message||'Falha no envio.')}finally{B(false)}
  }
+ async function share(d){try{const {data:link,error}=await supabase.storage.from('documentos').createSignedUrl(d.storage_path,604800);if(error)throw error;const msg='Olá! Segue o documento '+d.titulo+' da empresa '+company.razao_social+'. Link privado (válido por 7 dias): '+link.signedUrl;const channel=window.prompt('Digite W para WhatsApp ou E para e-mail:','W');if(String(channel||'').toUpperCase()==='W'){const phone=window.prompt('Informe WhatsApp com DDI e DDD:',company.telefone||'');if(phone)window.open('https://wa.me/'+phone.replace(/\\D/g,'')+'?text='+encodeURIComponent(msg),'_blank','noopener,noreferrer');}else if(String(channel||'').toUpperCase()==='E'){const email=window.prompt('Informe o e-mail do cliente:',company.email_cadastral||'');if(email)window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Documento fiscal — MetOn')+'&body='+encodeURIComponent(msg);}}catch(e){E('Falha ao preparar compartilhamento: '+e.message)}}
  async function access(d,download){E('');const filename=(d.titulo||'documento').toLowerCase().endsWith('.pdf')?d.titulo:d.titulo+'.pdf';const {data,error}=await supabase.storage.from('documentos').createSignedUrl(d.storage_path,120,download?{download:filename}:{});if(error){E(error.message);return;}const a=document.createElement('a');a.href=data.signedUrl;a.target='_blank';a.rel='noopener noreferrer';if(download)a.download=filename;document.body.appendChild(a);a.click();a.remove();}
  return <div className="knowledge">
   {company.regime==='MEI'&&canWrite&&<section className="panel">
@@ -63,7 +64,7 @@ export default function CompanyDossier({company,org,data,canWrite,reload}){
    <div className="inline-actions"><button type="button" className="secondary" onClick={()=>{A(false);MM(false)}}>Cancelar</button><button className="primary" disabled={busy||!!(meiMode&&duplicate)}>{busy?'Conferindo e arquivando...':'Conferir e arquivar PDF'}</button></div>
   </form>}
   {error&&<p role="alert" className="alert error">{error}</p>}
-  {filtered.map(d=><div className="panel" key={d.source+d.id}><b>{d.titulo}</b><p>{d.tipo} · {d.source} · {(d.created_at||d.emissao||'').slice(0,10)}</p>{d.observacoes&&<p>{d.observacoes}</p>}<div className="inline-actions"><button onClick={()=>access(d,false)}>Abrir PDF</button><button onClick={()=>access(d,true)}>Baixar PDF</button></div></div>)}
+  {filtered.map(d=><div className="panel" key={d.source+d.id}><b>{d.titulo}</b><p>{d.tipo} · {d.source} · {(d.created_at||d.emissao||'').slice(0,10)}</p>{d.observacoes&&<p>{d.observacoes}</p>}<div className="inline-actions"><button onClick={()=>access(d,false)}>Abrir PDF</button><button onClick={()=>access(d,true)}>Baixar PDF</button><button onClick={()=>share(d)}>Compartilhar</button></div></div>)}
   {!filtered.length&&<p>Nenhum documento encontrado.</p>}
  </div>;
 }
