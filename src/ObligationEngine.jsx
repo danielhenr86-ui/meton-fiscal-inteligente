@@ -40,10 +40,10 @@ export default function ObligationEngine({data,org,role,canWrite,session,reload,
      if(!scopeMatches(rule,company))continue;
      const obligation=obById[rule.obligation_id];
      if(!obligation)continue;
-     const periodicidade=String(obligation.periodicidade||'').toLowerCase();
+     const periodicidade=String(obligation.periodicidade||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
      if(periodicidade==='anual'&&competencia.slice(5,7)!=='12')continue;
      if(periodicidade!=='anual'&&periodicidade!=='mensal')continue;
-     const comp=periodicidade==='anual'?competencia.slice(0,4)+'-12-31':competencia+'-01';
+     const comp=periodicidade==='anual'?competencia.slice(0,4)+'-12-31':competencia;
      const companyEvents=events.filter(e=>e.company_id===company.id&&e.competencia?.slice(0,7)===competencia.slice(0,7)&&e.confirmado);
      let status='pendente_revisao',motivo='Compatibilidade cadastral preliminar. Confirme atividade, fatos geradores, dispensas e exceções.';
      if(rule.status!=='verificada'){
@@ -56,7 +56,7 @@ export default function ObligationEngine({data,org,role,canWrite,session,reload,
      candidates.push({org_id:org,company_id:company.id,obligation_id:obligation.id,rule_id:rule.id,rule_version:rule.versao,rule_status_snapshot:rule.status,competencia:comp,status,motivo,fatos_snapshot:{periodicidade,regime:company.regime,cnae_principal:company.cnae_principal,cnaes_secundarios:company.cnaes_secundarios||[],uf:company.uf,municipio:company.municipio,possui_folha:company.possui_folha,retencoes:company.retencoes||[],eventos_confirmados:companyEvents.map(e=>({id:e.id,tipo:e.tipo_evento,origem:e.origem}))}});
     }
    }
-   if(!candidates.length){notify('Nenhuma regra mensal/anual corresponde à competência selecionada e aos filtros cadastrais.');return;}
+   if(!candidates.length){notify('Nenhuma regra mensal/anual corresponde à competência selecionada e aos filtros cadastrais. Confira empresas ativas, vigência, regime, CNAE e periodicidade.');return;}
    const compSet=[...new Set(candidates.map(x=>x.competencia))],existingRows=[];
    for(const comp of compSet){const {data:found,error}=await supabase.from('obligation_assessments').select('*').eq('org_id',org).eq('competencia',comp);if(error)throw error;existingRows.push(...(found||[]));}
    const byKey=new Map(existingRows.map(x=>[x.company_id+'|'+x.rule_id+'|'+x.competencia,x]));
