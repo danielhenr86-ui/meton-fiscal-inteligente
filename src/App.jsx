@@ -13,7 +13,7 @@ const nav=[
 ];
 const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','change_log','memberships','client_services','fee_charges','client_contact_agenda','obligation_assessments','company_activity_events'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
-const sections={'obligation-engine':ObligationEngine,compliance:DocumentCompliance,chat:TeamChat,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
+const sections={'obligation-engine':ObligationEngine,compliance:DocumentCompliance,chat:TeamChat,fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team};
 
 function ThemeToggle({theme,toggle}){return <button type="button" className="theme-toggle icon-button" onClick={toggle} aria-label={theme==='dark'?'Ativar tema claro':'Ativar tema escuro'} title={theme==='dark'?'Tema claro':'Tema escuro'}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>}
 function Auth({onDone,theme,toggle}){
