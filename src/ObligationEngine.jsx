@@ -23,6 +23,8 @@ export default function ObligationEngine({data,org,role,canWrite,session,reload,
 
  function scopeMatches(rule,company){
   if(rule.status==='revogada')return false;
+  if(rule.vigencia_inicio&&String(rule.vigencia_inicio).slice(0,10)>competencia)return false;
+  if(rule.vigencia_fim&&String(rule.vigencia_fim).slice(0,10)<competencia)return false;
   if(rule.uf&&rule.uf!==company.uf)return false;
   if(rule.municipio&&rule.municipio.toLocaleLowerCase('pt-BR')!==(company.municipio||'').toLocaleLowerCase('pt-BR'))return false;
   if((rule.regimes||[]).length&&!rule.regimes.includes(company.regime))return false;
