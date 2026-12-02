@@ -148,3 +148,32 @@ begin
   end if;
   return new;
 end $$;
+
+-- Camada final de proteção: prazo definitivo exige metadados da fonte na versão vigente.
+create or replace function public.guard_obligation_engine_org()
+returns trigger language plpgsql security invoker set search_path=public,pg_temp as $$
+declare company_org uuid; rule_org uuid; rule_obligation uuid; rule_status text; rule_version integer;
+  rule_source text; source_date date; legal_reference text;
+begin
+  select org_id into company_org from public.companies where id = new.company_id;
+  if company_org is distinct from new.org_id then raise exception 'Empresa não pertence ao escritório informado'; end if;
+  if tg_table_name = 'obligation_assessments' then
+    select org_id,obligation_id,status,versao,fonte_oficial_url,fonte_consultada_em,referencia_normativa
+      into rule_org,rule_obligation,rule_status,rule_version,rule_source,source_date,legal_reference
+      from public.rules where id = new.rule_id;
+    if rule_org is distinct from new.org_id or rule_obligation is distinct from new.obligation_id then
+      raise exception 'Regra ou obrigação não pertence ao mesmo escritório';
+    end if;
+    if new.status in ('aplicavel','tarefa_gerada') and (rule_status <> 'verificada' or rule_version <> new.rule_version) then
+      raise exception 'Aplicabilidade exige regra verificada na mesma versão';
+    end if;
+    if new.prazo_definitivo and (
+      rule_status <> 'verificada' or rule_version <> new.rule_version
+      or nullif(btrim(rule_source),'') is null or source_date is null
+      or nullif(btrim(legal_reference),'') is null
+    ) then
+      raise exception 'Prazo definitivo exige regra verificada, fonte oficial, data de consulta e referência normativa na mesma versão';
+    end if;
+  end if;
+  return new;
+end $$;
