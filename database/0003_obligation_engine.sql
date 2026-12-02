@@ -121,3 +121,28 @@ create policy "revisores criam tarefas de obrigação" on public.tasks
     has_org_role(org_id, ARRAY['admin','revisor']::public.org_role[])
     and assessment_id is not null and status = 'em_revisao' and prazo_definitivo = false
   );
+
+-- Qualquer alteração material cria nova versão e retira a homologação anterior.
+create or replace function public.invalidate_changed_rule()
+returns trigger language plpgsql set search_path=public as $$
+begin
+  if row(
+    new.obligation_id,new.vigencia_inicio,new.vigencia_fim,new.regimes,new.cnaes,
+    new.fatos_geradores,new.uf,new.municipio,new.excecoes,new.dia_vencimento,
+    new.meses_apos_competencia,new.fonte_oficial_url,new.tipo_prazo,
+    new.exige_movimentacao,new.condicoes_aplicabilidade,new.fonte_consultada_em,
+    new.referencia_normativa
+  ) is distinct from row(
+    old.obligation_id,old.vigencia_inicio,old.vigencia_fim,old.regimes,old.cnaes,
+    old.fatos_geradores,old.uf,old.municipio,old.excecoes,old.dia_vencimento,
+    old.meses_apos_competencia,old.fonte_oficial_url,old.tipo_prazo,
+    old.exige_movimentacao,old.condicoes_aplicabilidade,old.fonte_consultada_em,
+    old.referencia_normativa
+  ) then
+    new.versao := old.versao + 1;
+    new.status := 'rascunho';
+    new.verificado_por := null;
+    new.verificado_em := null;
+  end if;
+  return new;
+end $$;
