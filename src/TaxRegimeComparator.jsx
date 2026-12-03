@@ -3,7 +3,7 @@ import {AlertTriangle,Save,Printer,History,ExternalLink,CheckCircle2,ShieldAlert
 import {supabase} from './supabase';
 import {ANEXO_VI,ANEXO_VII} from './CnaeIntelligence';
 
-const RULESET='BR-2026-12-03-v16';
+const RULESET='BR-2026-12-03-v17';
 const BANDS=[180000,360000,720000,1800000,3600000,4800000];
 const TABLES={
  2026:{
