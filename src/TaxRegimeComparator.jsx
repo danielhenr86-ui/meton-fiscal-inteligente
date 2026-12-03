@@ -73,6 +73,7 @@ export default function TaxRegimeComparator({data,org,session,notify,showError,s
   if(Number(year)===2027&&!rbt12WindowConfirmed&&snStatus!=='bloqueado'){snStatus='pendente';snReasons.push('Confirme a janela de referência do RBT12 para 2027 conforme o item 5.3.2 do Perguntas e Respostas.');}
   if(Number(monthsOperating)<14&&!startupAdjusted){snStatus='pendente';snReasons.push('Empresa em início de atividade: confirme a proporcionalização do RBT12/FS12 conforme a regra vigente.');}
   if((!rbt12.trim()||!Number.isFinite(rbt)||rbt<=0)&&!firstBand2027){snStatus='pendente';snReasons.push('Informe o RBT12 para determinar a faixa; RBT12 não substitui RBA/RBAA para limites anuais.');}
+  else if(rbt>4800000){snStatus='pendente';snReasons.push('RBT12 ultrapassa o teto da 6ª faixa. Isso não é, isoladamente, prova de exclusão anual, mas a alíquota não será extrapolada: valide o período e o enquadramento antes de comparar.');}
   if(!rba.trim()||!rbaa.trim()||!Number.isFinite(rbaValue)||!Number.isFinite(rbaaValue)){snStatus='pendente';snReasons.push('Informe RBA (receita acumulada no ano até o PA) e RBAA (ano-calendário anterior). São bases distintas do RBT12 e necessárias para validar limite e sublimite.');}
   else {
    if(rbaaValue>4800000){snStatus='bloqueado';snReasons.push('RBAA supera R$ 4,8 milhões: impedimento ao ingresso/permanência no Simples no ano analisado.');}
