@@ -4,6 +4,6 @@ ALTER TABLE public.legislative_news
     CHECK (importancia IN ('baixa','media','alta','critica')),
   ADD COLUMN IF NOT EXISTS fonte_nome text NOT NULL DEFAULT 'Cadastro manual';
 CREATE UNIQUE INDEX IF NOT EXISTS legislative_news_org_source_id_uidx
-  ON public.legislative_news(org_id, source_id) WHERE source_id IS NOT NULL;
+  ON public.legislative_news(org_id, source_id);
 CREATE INDEX IF NOT EXISTS legislative_news_org_date_idx
   ON public.legislative_news(org_id, data_publicacao DESC);
