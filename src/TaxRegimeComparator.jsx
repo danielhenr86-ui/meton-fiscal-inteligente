@@ -44,7 +44,7 @@ export default function TaxRegimeComparator({data,org,session,notify,showError,s
  const company=data?.companies?.find(c=>c.id===companyId);
  const companyCnaes=company?[company.cnae_principal,...(company.cnaes_secundarios||[])].filter(Boolean).join(', '):'';
  const companyActivity=company?(Array.isArray(company.atividades)?company.atividades.join('; '):String(company.atividades||'')):'';
- useEffect(()=>{if(company){Cnaes(companyCnaes);A(companyActivity);Current(company.regime||'');}else if(!companyId){Cnaes('');A('');Current('');}},[companyId]);
+ useEffect(()=>{if(company){Cnaes(companyCnaes);A(companyActivity);const regimeCode=String(company.regime||'').toLowerCase().trim();Current(({sn:'Simples Nacional',lp:'Lucro Presumido',lr:'Lucro Real',mei:'MEI'}[regimeCode]||company.regime||''));}else if(!companyId){Cnaes('');A('');Current('');}},[companyId]);
  const codes=useMemo(()=>[...new Set(cnaes.split(/[,;\n]+/).map(formatCnae).filter(Boolean))],[cnaes]);
  const blockedCodes=codes.filter(c=>ANEXO_VI.has(c)),ambiguousCodes=codes.filter(c=>ANEXO_VII.has(c));
  const amounts={commerce:parseBR(commerce),industry:parseBR(industry),serviceIII:parseBR(serviceIII),serviceIV:parseBR(serviceIV),serviceR:parseBR(serviceR),other:parseBR(otherRevenue)};
