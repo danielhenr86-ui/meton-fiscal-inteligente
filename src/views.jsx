@@ -57,7 +57,7 @@ function CompanyPartners({company,org,data,canWrite,reload,notify,showError}){
 
 function contactHref(channel,destination){
  const raw=String(destination||'').trim();
- if(channel==='whatsapp'){const digits=raw.replace(/\\D/g,'');return digits.length>=10&&digits.length<=15?'https://wa.me/'+digits:null;}
+ if(channel==='whatsapp'){let digits=raw.replace(/\\D/g,'');if(digits.length===10||digits.length===11)digits='55'+digits;return digits.length>=12&&digits.length<=15?'https://wa.me/'+digits:null;}
  if(channel==='email')return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw)?'mailto:'+raw:null;
  return null;
 }
