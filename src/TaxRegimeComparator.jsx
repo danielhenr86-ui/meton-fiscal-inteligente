@@ -65,7 +65,7 @@ export default function TaxRegimeComparator({data,org,session,notify,showError,s
   let meiStatus='apto',snStatus='apto',lpStatus='apto',lrStatus='pendente';
   if(meiYearRevenue.trim()&&meiYear>meiLimit){meiStatus='bloqueado';meiReasons.push('Receita bruta acumulada no ano supera o limite proporcional do MEI.');}
   else if(!meiYearRevenue.trim()||meiProjection>meiLimit){meiStatus='pendente';meiReasons.push('Informe a receita acumulada no ano e revise a projeção frente ao limite proporcional do MEI.');}
-  if(hasExportRevenue){if(meiStatus!=='bloqueado')meiStatus='pendente';meiReasons.push('Receita de exportação exige validação separada; não está modelada nesta simulação.');}
+  if(hasExportRevenue||amounts.other>0){if(meiStatus!=='bloqueado')meiStatus='pendente';meiReasons.push('Há receita de exportação ou sem classificação; valide a ocupação e o tratamento antes de comparar o MEI.');}
   if(meiEmployees.trim()&&(!Number.isInteger(Number(meiEmployees))||Number(meiEmployees)<0)){if(meiStatus!=='bloqueado')meiStatus='pendente';meiReasons.push('Informe um número inteiro e não negativo de empregados.');}
   else if(meiEmployees.trim()&&Number(meiEmployees)>maxMeiEmployees){meiStatus='bloqueado';meiReasons.push('Número de empregados excede o limite legal do MEI para o ano selecionado.');}
   if(meiOccupationProhibited){meiStatus='bloqueado';meiReasons.push('Ocupação declarada como não permitida no Anexo XI do MEI.');}
