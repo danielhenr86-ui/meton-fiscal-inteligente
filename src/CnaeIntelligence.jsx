@@ -61,3 +61,5 @@ export default function CnaeIntelligence({data}){
  <section className="panel"><h3>Fontes oficiais e fundamento</h3><div className="news-stack">{SOURCES.map(([name,url])=><a className="news-card" href={url} key={url} target="_blank" rel="noreferrer"><b>{name}</b><ExternalLink size={15}/></a>)}</div><p className="note">Base de impedimentos consultada nos Anexos VI e VII da Resolução CGSN nº 140/2018. A classificação CNAE é carregada diretamente da API pública do IBGE. Atualize e valide a legislação antes de emitir parecer.</p></section>
  </>;
 }
+
+export {ANEXO_VI,ANEXO_VII};
