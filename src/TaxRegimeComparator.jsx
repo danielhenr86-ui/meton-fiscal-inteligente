@@ -50,7 +50,7 @@ export default function TaxRegimeComparator({data,org,session,notify,showError,s
  const amounts={commerce:parseBR(commerce),industry:parseBR(industry),serviceIII:parseBR(serviceIII),serviceIV:parseBR(serviceIV),serviceR:parseBR(serviceR),other:parseBR(otherRevenue)};
  const monthlyRevenue=Object.values(amounts).reduce((a,b)=>a+b,0),annualProjection=monthlyRevenue*12,rbt=parseBR(rbt12),meiYear=parseBR(meiYearRevenue),lpPrior=parseBR(lpPriorRevenue),previousMonths=Math.min(12,Math.max(1,Number(priorYearMonths)||12)),lpLimit=6500000*previousMonths,fs=parseBR(fs12),pay=parseBR(payroll),payIV=parseBR(payrollIV),taxableMargin=Math.min(100,Math.max(0,parseBR(margin)))/100,credit=parseBR(credits),employer= Math.max(0,parseBR(employerRate))/100;
  const factor=(fs===0&&rbt===0)?0.01:fs===0?0.01:rbt===0?0.28:fs/rbt;
- const lpMandatory=lpFinancialSector||lpForeignIncome||lpTaxBenefit||lpEstimation||lpFactoring||lpSecuritization;
+ const lpMandatory=lpFinancialSector||lpForeignIncome||lpTaxBenefit||lpEstimation||lpFactoring||lpSecuritization;\n const meiAnnualLimit=meiType==='transportador'?251600:81000;
  const factorAnnexCalculated=factor>=.28?'III':'V';
  const factorAnnex=amounts.serviceR<=0?'Não aplicável':factorApplies?factorAnnexCalculated:'A confirmar';
  const revenueComplete=monthlyRevenue>0&&amounts.other===0;
