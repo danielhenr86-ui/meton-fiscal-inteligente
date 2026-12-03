@@ -138,3 +138,30 @@ html[data-theme=dark],html[data-theme=dark] body{background:#202224;color:#eeeae
 
 .desktop-menu-toggle{display:grid;flex:none}.profile-shortcut{border:0;cursor:pointer}.sidebar-collapsed .sidebar{width:78px}.sidebar-collapsed .workspace-main{margin-left:78px;width:calc(100% - 78px)}.sidebar-collapsed .sidebar .brand span:last-child,.sidebar-collapsed .workspace,.sidebar-collapsed .sidebar-footer>span:not(.role),.sidebar-collapsed .sidebar-footer button,.sidebar-collapsed .nav-group summary{display:none}.sidebar-collapsed .sidebar .brand{justify-content:center}.sidebar-collapsed .nav-group .nav-link{justify-content:center;padding:12px 8px}.sidebar-collapsed .nav-link>span{display:none}.nav-group{padding:5px 10px}.nav-group summary{padding:10px 8px;color:#83a996;font-size:9px;font-weight:800;letter-spacing:.12em;cursor:pointer;list-style:none}.nav-group summary::-webkit-details-marker{display:none}.nav-group summary:after{content:'⌄';float:right}.nav-group:not([open]) summary:after{content:'›'}.sidebar-nav{overflow:auto;min-height:0}.profile-head{display:flex;align-items:center;gap:18px;margin-bottom:8px}.profile-head img,.profile-avatar{width:76px;height:76px;border-radius:50%;object-fit:cover}.profile-avatar{display:grid;place-items:center;background:#d6f3e3;color:#0c7f4e;font-size:28px;font-weight:800}.profile-head p{margin:5px 0}.profile-head input{font-size:11px}.sidebar-collapsed .sidebar-footer{align-items:center;padding:12px 4px}.sidebar-collapsed .sidebar-footer .role{font-size:8px}
 @media(max-width:900px){.desktop-menu-toggle{display:none}.sidebar-collapsed .sidebar{width:248px}.sidebar-collapsed .workspace-main{margin-left:0;width:100%}}
+
+
+/* CNAE tax intelligence */
+.cnae-search-panel{display:grid;gap:14px}
+.cnae-search-input{display:flex;align-items:center;gap:10px;border:1px solid var(--border,#d8e2dc);border-radius:12px;padding:12px 14px;background:var(--surface,#fff)}
+.cnae-search-input input{border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;width:100%;min-width:0}
+.cnae-results{display:grid;gap:6px;max-height:360px;overflow:auto}
+.cnae-result{display:flex;gap:14px;align-items:flex-start;text-align:left;padding:12px;border:1px solid var(--border,#d8e2dc);border-radius:9px;background:var(--surface,#fff);color:inherit;cursor:pointer}
+.cnae-result:hover,.cnae-result.active{border-color:var(--primary,#16834a);background:var(--surface-soft,#f2f8f4)}
+.cnae-result b{min-width:105px;font-variant-numeric:tabular-nums}
+.cnae-result span{font-size:.92rem}
+.cnae-pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 9px;font-size:.75rem;font-weight:700;line-height:1.25;background:#eef1ef;color:#44534a}
+.cnae-pill.success{background:#e5f5eb;color:#17683a}
+.cnae-pill.warning{background:#fff3d9;color:#8a5a00}
+.cnae-pill.danger{background:#fde8e7;color:#a12d27}
+.cnae-pill.neutral{background:#eef1ef;color:#44534a}
+.cnae-assessment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.cnae-assessment{border:1px solid var(--border,#d8e2dc);border-radius:12px;padding:16px;min-width:0}
+.cnae-assessment h3{margin:0 0 10px}
+.cnae-assessment p{font-size:.91rem;line-height:1.55}
+.cnae-factor-result{display:grid;gap:8px;padding:12px;border-radius:9px;background:var(--surface-soft,#f2f8f4);margin-top:12px}
+.cnae-factor-result small,.cnae-legal-details small{line-height:1.5;color:var(--muted,#64746a)}
+.cnae-legal-details{margin:10px 0;padding:10px 12px;border-radius:9px;background:var(--surface-soft,#f5f7f5)}
+.cnae-legal-details summary{cursor:pointer;font-weight:650}
+.cnae-disclaimer{display:flex;gap:10px;align-items:flex-start;padding:13px;border-radius:10px;background:#fff5df;color:#6f4b08;margin-top:16px;font-size:.88rem;line-height:1.5}
+.cnae-disclaimer svg{flex:none;margin-top:2px}
+@media(max-width:720px){.cnae-assessment-grid{grid-template-columns:1fr}.cnae-result{display:grid;gap:4px}.cnae-result b{min-width:0}.cnae-search-input{padding:10px}}
