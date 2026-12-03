@@ -99,7 +99,7 @@ export default function TaxRegimeComparator({data,org,session,notify,showError,s
    LP:{status:lpStatus,reasons:lpReasons},
    LR:{status:lrStatus,reasons:lrReasons}
   };
- },[rbt,rbt12,meiYear,meiYearRevenue,lpPrior,lpPriorRevenue,lpLimit,annualProjection,monthsActive,monthsOperating,startupAdjusted,year,firstBand2027,rbt12WindowConfirmed,meiType,meiLimit,meiOccupation,meiOccupationName,meiOccupationProhibited,meiIndividualEntrepreneur,meiNoPartner,meiNoOther,meiNotStartup,meiNoBranch,meiEmployees,meiDas,blockedCodes.length,ambiguousCodes.length,ambiguousResolved,codes.length,activity,hasExportRevenue,snStructure,snActivity,snProhibitedActivity,snTaxClear,snExtra,employerRate,amounts.other,amounts.serviceR,factorApplies,lpNotMandatory,lpMandatory,lpFinancialSector,lpForeignIncome,lpTaxBenefit,lpEstimation,lpFactoring,lpSecuritization,lpActivity,lpPresumption,lpExtra,lrConfirmed,margin,lrExtra,pay,payIV]);
+ },[rbt,rbt12,meiYear,meiYearRevenue,lpPrior,lpPriorRevenue,lpLimit,annualProjection,monthsActive,monthsOperating,startupAdjusted,year,firstBand2027,rbt12WindowConfirmed,meiType,meiOccupation,meiOccupationName,meiOccupationProhibited,meiIndividualEntrepreneur,meiNoPartner,meiNoOther,meiNotStartup,meiNoBranch,meiEmployees,meiDas,blockedCodes.length,ambiguousCodes.length,ambiguousResolved,codes.length,activity,hasExportRevenue,snStructure,snActivity,snProhibitedActivity,snTaxClear,snExtra,employerRate,amounts.other,amounts.serviceR,factorApplies,lpNotMandatory,lpMandatory,lpFinancialSector,lpForeignIncome,lpTaxBenefit,lpEstimation,lpFactoring,lpSecuritization,lpActivity,lpPresumption,lpExtra,lrConfirmed,margin,lrExtra,pay,payIV]);
  const results=useMemo(()=>{
   if(monthlyRevenue<=0)return [];
   const out=[];
