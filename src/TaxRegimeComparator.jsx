@@ -32,13 +32,13 @@ function Check({checked,onChange,children}){return <label className="checklabel"
 function Status({status}){const tone=status==='apto'?'success':status==='bloqueado'?'danger':'warning';const label=status==='apto'?'Apto em princípio':status==='bloqueado'?'Impedido':'Validação necessária';return <span className={'cnae-pill '+tone}>{label}</span>}
 function RegimeCard({item,index}){return <article className="news-card"><div><div className="panel-title"><b>{index+1}. {item.name}</b><Status status={item.status}/></div>{item.amount!==null?<strong>{money(item.amount)} / ano · {money(item.amount/12)} / mês</strong>:<strong>{item.status==='bloqueado'?'Não elegível':'Sem ranking até validar os dados'}</strong>}<p>{item.reason}</p>{item.details?.length>0&&<ul>{item.details.map((d,i)=><li key={i}>{d}</li>)}</ul>}</div></article>}
 export default function TaxRegimeComparator({data,org,session,notify,showError}){
- const [year,Y]=useState('2026'),[companyId,Company]=useState(''),[cnaes,Cnaes]=useState(''),[activity,A]=useState(''),[currentRegime,Current]=useState(''),[monthsActive,Months]=useState('12');
+ const [year,Y]=useState('2026'),[companyId,Company]=useState(''),[cnaes,Cnaes]=useState(''),[activity,A]=useState(''),[currentRegime,Current]=useState(''),[monthsActive,Months]=useState('12'),[meiYearRevenue,MYR]=useState(''),[lpPriorRevenue,LPR]=useState(''),[priorYearMonths,PYM]=useState('12');
  const [commerce,Commerce]=useState('0,00'),[industry,Industry]=useState('0,00'),[serviceIII,SIII]=useState('0,00'),[serviceIV,SIV]=useState('0,00'),[serviceR,SR]=useState('0,00'),[otherRevenue,Other]=useState('0,00');
  const [rbt12,RBT]=useState(''),[fs12,FS]=useState(''),[payroll,Payroll]=useState(''),[payrollIV,PayrollIV]=useState('0,00'),[margin,Margin]=useState('15'),[credits,Credits]=useState('0,00'),[employerRate,EmployerRate]=useState('20'),[factorApplies,FactorApplies]=useState(false);
  const [meiDas,MeiDas]=useState(''),[meiExtra,MeiExtra]=useState('0,00'),[snExtra,SnExtra]=useState('0,00'),[lpExtra,LpExtra]=useState('0,00'),[lrExtra,LrExtra]=useState('0,00');
  const [meiOccupation,MeiOccupation]=useState(false),[meiNoPartner,MeiNoPartner]=useState(false),[meiNoOther,MeiNoOther]=useState(false),[meiNoBranch,MeiNoBranch]=useState(false),[meiEmployee,MeiEmployee]=useState(false);
  const [snStructure,SnStructure]=useState(false),[snActivity,SnActivity]=useState(false),[snTaxClear,SnTaxClear]=useState(false),[ambiguousResolved,AmbiguousResolved]=useState(false);
- const [lpNotMandatory,LPNotMandatory]=useState(false),[lpMandatory,LPMandatory]=useState(false),[lpActivity,LPActivity]=useState(false),[lpPresumption, LPPresumption]=useState(false);
+ const [lpNotMandatory,LPNotMandatory]=useState(false),[lpFinancialSector,LPFinancialSector]=useState(false),[lpForeignIncome,LPForeignIncome]=useState(false),[lpTaxBenefit,LPTaxBenefit]=useState(false),[lpEstimation,LPEstimation]=useState(false),[lpFactoring,LPFactoring]=useState(false),[lpSecuritization,LPSecuritization]=useState(false),[lpActivity,LPActivity]=useState(false),[lpPresumption, LPPresumption]=useState(false);
  const [lrConfirmed,LRConfirmed]=useState(false);
  const [saving,Saving]=useState(false),[history,HistoryRows]=useState([]);
  const company=data?.companies?.find(c=>c.id===companyId);
@@ -48,8 +48,9 @@ export default function TaxRegimeComparator({data,org,session,notify,showError})
  const codes=useMemo(()=>[...new Set(cnaes.split(/[,;\n]+/).map(formatCnae).filter(Boolean))],[cnaes]);
  const blockedCodes=codes.filter(c=>ANEXO_VI.has(c)),ambiguousCodes=codes.filter(c=>ANEXO_VII.has(c));
  const amounts={commerce:parseBR(commerce),industry:parseBR(industry),serviceIII:parseBR(serviceIII),serviceIV:parseBR(serviceIV),serviceR:parseBR(serviceR),other:parseBR(otherRevenue)};
- const monthlyRevenue=Object.values(amounts).reduce((a,b)=>a+b,0),annualProjection=monthlyRevenue*12,rbt=parseBR(rbt12),fs=parseBR(fs12),pay=parseBR(payroll),payIV=parseBR(payrollIV),taxableMargin=Math.min(100,Math.max(0,parseBR(margin)))/100,credit=parseBR(credits),employer= Math.max(0,parseBR(employerRate))/100;
+ const monthlyRevenue=Object.values(amounts).reduce((a,b)=>a+b,0),annualProjection=monthlyRevenue*12,rbt=parseBR(rbt12),meiYear=parseBR(meiYearRevenue),lpPrior=parseBR(lpPriorRevenue),previousMonths=Math.min(12,Math.max(1,Number(priorYearMonths)||12)),lpLimit=6500000*previousMonths,fs=parseBR(fs12),pay=parseBR(payroll),payIV=parseBR(payrollIV),taxableMargin=Math.min(100,Math.max(0,parseBR(margin)))/100,credit=parseBR(credits),employer= Math.max(0,parseBR(employerRate))/100;
  const factor=(fs===0&&rbt===0)?0.01:fs===0?0.01:rbt===0?0.28:fs/rbt;
+ const lpMandatory=lpFinancialSector||lpForeignIncome||lpTaxBenefit||lpEstimation||lpFactoring||lpSecuritization;
  const factorAnnexCalculated=factor>=.28?'III':'V';
  const factorAnnex=factorApplies?factorAnnexCalculated:'A confirmar';
  const revenueComplete=monthlyRevenue>0&&rbt>0&&amounts.other===0;
@@ -59,17 +60,19 @@ export default function TaxRegimeComparator({data,org,session,notify,showError})
   const meiProjection=monthlyRevenue*activeMonths;
   const meiReasons=[],snReasons=[],lpReasons=[],lrReasons=[];
   let meiStatus='apto',snStatus='apto',lpStatus='apto',lrStatus='pendente';
-  if(rbt>meiLimit){meiStatus='bloqueado';meiReasons.push('Receita acumulada supera o limite proporcional do MEI.');}
-  else if(meiProjection>meiLimit){meiStatus='pendente';meiReasons.push('Projeção de receita supera o limite proporcional do MEI; revise o faturamento esperado.');}
+  if(meiYearRevenue.trim()&&meiYear>meiLimit){meiStatus='bloqueado';meiReasons.push('Receita bruta acumulada no ano supera o limite proporcional do MEI.');}
+  else if(!meiYearRevenue.trim()||meiProjection>meiLimit){meiStatus='pendente';meiReasons.push('Informe a receita acumulada no ano e revise a projeção frente ao limite proporcional do MEI.');}
   if(!codes.length||!meiOccupation||!meiNoPartner||!meiNoOther||!meiNoBranch||!meiEmployee||!meiDas.trim()||parseBR(meiDas)<=0){if(meiStatus!=='bloqueado')meiStatus='pendente';meiReasons.push('Confirme ocupação do Anexo XI, ausência de sócios/participação e filial, limite de empregado e informe o DAS mensal da ocupação.');}
-  if(rbt>4800000){snStatus='bloqueado';snReasons.push('RBT12 supera o limite geral de R$ 4,8 milhões.');}
+  if(!rbt12.trim()||rbt<=0){snStatus='pendente';snReasons.push('Informe o RBT12 da janela legal da competência.');}
+  else if(rbt>4800000){snStatus='bloqueado';snReasons.push('RBT12 supera o limite geral de R$ 4,8 milhões.');}
   else if(annualProjection>4800000){snStatus='pendente';snReasons.push('A projeção anualizada supera R$ 4,8 milhões; revisar o cenário de crescimento e eventual exclusão.');}
   if(blockedCodes.length){snStatus='bloqueado';snReasons.push('CNAE no Anexo VI: impedimento ao Simples Nacional.');}
   if(ambiguousCodes.length&&!ambiguousResolved){if(snStatus!=='bloqueado')snStatus='pendente';snReasons.push('CNAE no Anexo VII: confirme a atividade efetivamente exercida e a declaração exigida.');}
   if(!codes.length||!activity.trim()||!snStructure||!snActivity||!snTaxClear){if(snStatus!=='bloqueado')snStatus='pendente';snReasons.push('Faltam CNAEs, descrição da atividade ou confirmações sobre estrutura societária, atividade permitida e regularidade fiscal.');}
   if(amounts.other>0){if(snStatus!=='bloqueado')snStatus='pendente';snReasons.push('Existe receita sem classificação; atribua ao anexo correto antes de comparar.');}
   if(amounts.serviceR>0&&!factorApplies){if(snStatus!=='bloqueado')snStatus='pendente';snReasons.push('Serviço lançado na linha sujeita ao Fator R, mas a incidência do Fator R não foi confirmada.');}
-  if(rbt>78000000){lpStatus='bloqueado';lpReasons.push('Receita do ano-calendário anterior supera o limite geral de R$ 78 milhões para o Lucro Presumido.');}
+  if(!lpPriorRevenue.trim()){lpStatus='pendente';lpReasons.push('Informe a receita bruta do ano-calendário anterior para testar o limite legal do Lucro Presumido.');}
+  else if(lpPrior>lpLimit){lpStatus='bloqueado';lpReasons.push('Receita do ano-calendário anterior supera o limite proporcional de R$ 6,5 milhões por mês de atividade para o Lucro Presumido.');}
   else if(annualProjection>78000000){lpStatus='pendente';lpReasons.push('Projeção anual supera R$ 78 milhões; o Lucro Presumido pode deixar de ser permitido no período seguinte.');}
   if((!codes.length||!activity.trim()||amounts.other>0)&&lpStatus!=='bloqueado'){lpStatus='pendente';lpReasons.push('Informe CNAEs, atividade real e classifique todas as receitas antes de concluir a elegibilidade e as presunções.');}
   if(lpMandatory){lpStatus='bloqueado';lpReasons.push('A empresa está em hipótese legal de Lucro Real obrigatório; Lucro Presumido indisponível.');}
@@ -83,9 +86,9 @@ export default function TaxRegimeComparator({data,org,session,notify,showError})
    LP:{status:lpStatus,reasons:lpReasons},
    LR:{status:lrStatus,reasons:lrReasons}
   };
- },[rbt,annualProjection,monthsActive,meiOccupation,meiNoPartner,meiNoOther,meiNoBranch,meiEmployee,meiDas,blockedCodes.length,ambiguousCodes.length,ambiguousResolved,codes.length,activity,snStructure,snActivity,snTaxClear,amounts.other,amounts.serviceR,factorApplies,lpNotMandatory,lpMandatory,lpActivity,lpPresumption,lrConfirmed]);
+ },[rbt,rbt12,meiYear,meiYearRevenue,lpPrior,lpPriorRevenue,lpLimit,annualProjection,monthsActive,meiOccupation,meiNoPartner,meiNoOther,meiNoBranch,meiEmployee,meiDas,blockedCodes.length,ambiguousCodes.length,ambiguousResolved,codes.length,activity,snStructure,snActivity,snTaxClear,amounts.other,amounts.serviceR,factorApplies,lpNotMandatory,lpMandatory,lpActivity,lpPresumption,lrConfirmed]);
  const results=useMemo(()=>{
-  if(monthlyRevenue<=0||rbt<=0)return [];
+  if(monthlyRevenue<=0)return [];
   const out=[];
   const meiAmount=parseBR(meiDas)*12+parseBR(meiExtra)*12;
   out.push({id:'MEI',name:'MEI',status:eligibility.MEI.status,amount:eligibility.MEI.status==='apto'?meiAmount:null,reason:eligibility.MEI.reasons.join(' '),details:['DAS mensal informado pelo usuário; o sistema não presume valor fixo sem a ocupação e a competência.']});
@@ -111,7 +114,7 @@ export default function TaxRegimeComparator({data,org,session,notify,showError})
  },[monthlyRevenue,rbt,year,amounts,meiDas,meiExtra,snExtra,lpExtra,lrExtra,pay,payIV,employer,credit,taxableMargin,factor,factorAnnex,eligibility]);
  const ranked=results.filter(x=>x.status==='apto'&&x.amount!==null),best=ranked[0];
  const current=results.find(x=>x.id===(currentRegime.toLowerCase().includes('simples')?'SN':currentRegime.toLowerCase().includes('presumido')?'LP':currentRegime.toLowerCase().includes('real')?'LR':currentRegime.toLowerCase().includes('mei')?'MEI':''));
- const reportInput={year,companyId,cnaes,activity,monthsActive,amounts,rbt12:rbt,fs12:fs,payroll:pay,payrollIV:payIV,margin:taxableMargin,credits:credit,employerRate:employer,factorApplies,meiDas,meiExtra,snExtra,lpExtra,lrExtra,checks:{meiOccupation,meiNoPartner,meiNoOther,meiNoBranch,meiEmployee,snStructure,snActivity,snTaxClear,ambiguousResolved,lpNotMandatory,lpMandatory,lpActivity,lpPresumption,lrConfirmed}};
+ const reportInput={year,companyId,cnaes,activity,monthsActive,meiYearRevenue:meiYear,lpPriorRevenue:lpPrior,priorYearMonths:previousMonths,amounts,rbt12:rbt,fs12:fs,payroll:pay,payrollIV:payIV,margin:taxableMargin,credits:credit,employerRate:employer,factorApplies,meiDas,meiExtra,snExtra,lpExtra,lrExtra,checks:{meiOccupation,meiNoPartner,meiNoOther,meiNoBranch,meiEmployee,snStructure,snActivity,snTaxClear,ambiguousResolved,lpNotMandatory,lpMandatory,lpFinancialSector,lpForeignIncome,lpTaxBenefit,lpEstimation,lpFactoring,lpSecuritization,lpActivity,lpPresumption,lrConfirmed}};
  const reportResult={ruleset:RULESET,referenceYear:Number(year),sources:['https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=92278','https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/PerguntaoSN.pdf','https://www.planalto.gov.br/ccivil_03/leis/l9718compilada.htm','https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm','https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/Anexo_XI.pdf'],factorR:factor,factorAnnex,factorAnnexCalculated,eligibility,results,best:best?{name:best.name,amount:best.amount}:null,monthlyRevenue,annualProjection,limitations:['Estimativa gerencial; não substitui PGDAS-D, ECF, EFD-Contribuições, ECD ou apuração fiscal.','Não calcula integralmente ICMS, IPI, ISS, ST, DIFAL, monofásicos, retenções, benefícios e regimes especiais.','Não inclui a opção de IBS/CBS pelo regime regular fora do Simples Nacional em 2027.','Lucro Real usa margem tributável informada; Lucro Presumido usa presunções padrão de comércio/indústria e serviços.','Análise de CNAE é triagem por Anexos VI/VII; atividade real e demais impedimentos precisam de validação.']};
  async function saveReport(){if(!org||!session?.user?.id){showError?.('Sessão ou escritório não identificado.');return;}if(!results.length){showError?.('Informe receita e RBT12 antes de salvar.');return;}Saving(true);try{const {error}=await supabase.from('tax_regime_assessments').insert({org_id:org,company_id:companyId||null,created_by:session.user.id,reference_year:Number(year),ruleset_version:RULESET,input_data:reportInput,result_data:reportResult});if(error)throw error;notify?.('Estudo tributário salvo no histórico do escritório.');await loadHistory();}catch(e){showError?.('Não foi possível salvar o estudo: '+(e.message||'erro'));}finally{Saving(false);}}
  async function loadHistory(){if(!org)return;let q=supabase.from('tax_regime_assessments').select('id,reference_year,ruleset_version,created_at,result_data').eq('org_id',org).order('created_at',{ascending:false}).limit(8);if(companyId)q=q.eq('company_id',companyId);const {data:rows,error}=await q;if(!error)HistoryRows(rows||[]);}
