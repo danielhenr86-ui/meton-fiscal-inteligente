@@ -1,7 +1,8 @@
 import React,{useMemo,useState} from 'react';
 import {AlertTriangle} from 'lucide-react';
 import {ANEXO_VI,ANEXO_VII} from './CnaeIntelligence';
-const blocked=ANEXO_VI;\nconst ambiguous=ANEXO_VII;\nconst money=v=>Number(String(v||'0').replace(/\./g,'').replace(',','.'))||0;
+const blocked=ANEXO_VI;
+const ambiguous=ANEXO_VII;\nconst money=v=>Number(String(v||'0').replace(/\./g,'').replace(',','.'))||0;
 const brl=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const bands=[180000,360000,720000,1800000,3600000,4800000];
 const tables={I:[[.04,0],[.073,5940],[.095,13860],[.107,22500],[.143,87300],[.19,378000]],II:[[.045,0],[.078,5940],[.10,13860],[.112,22500],[.147,85500],[.30,720000]],III:[[.06,0],[.112,9360],[.135,17640],[.16,35640],[.21,125640],[.33,648000]],IV:[[.045,0],[.09,8100],[.102,12420],[.14,39780],[.22,183780],[.33,828000]],V:[[.155,0],[.18,4500],[.195,9900],[.205,17100],[.23,62100],[.30,540000]]};
