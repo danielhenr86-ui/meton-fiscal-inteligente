@@ -1,8 +1,7 @@
 import React,{useMemo,useState} from 'react';
-import {AlertTriangle,FileText} from 'lucide-react';
-const blocked=new Set(['1220-4/01','1220-4/02','3511-5/01','6410-7/00','6421-2/00','6810-2/02','6911-7/02','8411-6/00','8421-3/00']);
-const ambiguous=new Set(['1113-5/02','4635-4/02','4924-8/00','6619-3/02','8299-7/99']);
-const money=v=>Number(String(v||'0').replace(/\./g,'').replace(',','.'))||0;
+import {AlertTriangle} from 'lucide-react';
+import {ANEXO_VI,ANEXO_VII} from './CnaeIntelligence';
+const blocked=ANEXO_VI;\nconst ambiguous=ANEXO_VII;\nconst money=v=>Number(String(v||'0').replace(/\./g,'').replace(',','.'))||0;
 const brl=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const bands=[180000,360000,720000,1800000,3600000,4800000];
 const tables={I:[[.04,0],[.073,5940],[.095,13860],[.107,22500],[.143,87300],[.19,378000]],II:[[.045,0],[.078,5940],[.10,13860],[.112,22500],[.147,85500],[.30,720000]],III:[[.06,0],[.112,9360],[.135,17640],[.16,35640],[.21,125640],[.33,648000]],IV:[[.045,0],[.09,8100],[.102,12420],[.14,39780],[.22,183780],[.33,828000]],V:[[.155,0],[.18,4500],[.195,9900],[.205,17100],[.23,62100],[.30,540000]]};
@@ -25,7 +24,7 @@ export default function TaxRegimeComparator({data}){
   const lr=(irpj(monthlyProfit)+monthlyProfit*.09+Math.max(0,annual/12*.0925-cred)+(sector==='servicos'?annual/12*issRate:0)+pay*.20)*12;
   const sn=annual*snRate+(annex==='IV'?pay*.20*12:0);
   return [
-   {name:'MEI',ok:meiOk,value:meiOk?annual*.05+12*80:null,why:meiOk?'Ocupação declarada permitida e limites/requisitos marcados. Valor é aproximação, não DAS oficial.':'Requer receita até R$ 81 mil, ocupação do Anexo XI, sem sócio, sem participação em outra empresa e no máximo um empregado.'},
+   {name:'MEI',ok:meiOk,value:null,why:meiOk?'Ocupação declarada permitida e requisitos marcados. DAS não estimado nesta versão porque varia conforme atividade e competência.':'Requer receita até R$ 81 mil, ocupação do Anexo XI, sem sócio, sem participação em outra empresa e no máximo um empregado.'},
    {name:'Simples Nacional',ok:snOk,value:snOk?sn:null,why:cnaeBlock?'CNAE impeditivo detectado na lista local do Anexo VI.':!snOk?'Receita acima de R$ 4,8 milhões ou requisito societário não confirmado.':cnaeAmb?'CNAE ambíguo: exige confirmar exercício exclusivo de atividade permitida e declaração.': 'Anexo '+annex+'; alíquota efetiva estimada '+(snRate*100).toFixed(2)+'%.'},
    {name:'Lucro Presumido',ok:lpOk,value:lpOk?lp:null,why:!lpOk?'Receita acima do limite geral ou Lucro Real obrigatório informado.':'Estimativa com presunção '+(presumed*100)+'% IRPJ e '+(csllPres*100)+'% CSLL, PIS/COFINS cumulativos e ISS/CPP informados.'},
    {name:'Lucro Real',ok:true,value:lr,why:'Estimativa com margem tributável informada, IRPJ/CSLL sobre lucro, PIS/COFINS não cumulativos menos créditos e CPP aproximada.'}
