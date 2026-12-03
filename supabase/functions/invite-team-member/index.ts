@@ -12,6 +12,10 @@ const reply = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
+// Escape LIKE metacharacters so an email containing % or _ is matched literally.
+const escapeLikePattern = (value: string) =>
+  value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Método não permitido." }, 405);
@@ -53,7 +57,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: existingProfile, error: profileError } = await admin
-      .from("profiles").select("id").ilike("email", email).maybeSingle();
+      .from("profiles").select("id").ilike("email", escapeLikePattern(email)).maybeSingle();
     if (profileError) return reply({ error: "Não foi possível consultar o cadastro do usuário." }, 500);
 
     if (existingProfile?.id) {
