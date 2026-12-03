@@ -70,7 +70,9 @@ export default function TaxRegimeComparator({data,org,session,notify,showError})
   if(amounts.serviceR>0&&!factorApplies){if(snStatus!=='bloqueado')snStatus='pendente';snReasons.push('Serviço lançado na linha sujeita ao Fator R, mas a incidência do Fator R não foi confirmada.');}
   if(rbt>78000000){lpStatus='bloqueado';lpReasons.push('Receita do ano-calendário anterior supera o limite geral de R$ 78 milhões para o Lucro Presumido.');}
   else if(annualProjection>78000000){lpStatus='pendente';lpReasons.push('Projeção anual supera R$ 78 milhões; o Lucro Presumido pode deixar de ser permitido no período seguinte.');}
-  if(!codes.length||!activity.trim()||amounts.other>0){lpStatus='pendente';lpReasons.push('Informe CNAEs, atividade real e classifique todas as receitas antes de concluir a elegibilidade e as presunções.');}\n  if(lpNotMandatory&&lpActivity&&lpPresumption){lpReasons.push('Condições declaradas como atendidas; validar hipóteses legais específicas e limites por atividade.');}
+  if((!codes.length||!activity.trim()||amounts.other>0)&&lpStatus!=='bloqueado'){lpStatus='pendente';lpReasons.push('Informe CNAEs, atividade real e classifique todas as receitas antes de concluir a elegibilidade e as presunções.');}
+  if(lpMandatory){lpStatus='bloqueado';lpReasons.push('A empresa está em hipótese legal de Lucro Real obrigatório; Lucro Presumido indisponível.');}
+  if(lpNotMandatory&&lpActivity&&lpPresumption&&!lpMandatory){lpReasons.push('Condições declaradas como atendidas; validar hipóteses legais específicas e limites por atividade.');}
   else if(lpStatus!=='bloqueado'){lpStatus='pendente';lpReasons.push('Confirme que não há hipótese de Lucro Real obrigatório, que a atividade admite presunção e que os percentuais de presunção usados são aplicáveis.');}
   if(!lrConfirmed||!codes.length||!activity.trim()||amounts.other>0){lrStatus='pendente';lrReasons.push('Confirme natureza jurídica, atividade, classificação de todas as receitas e escrituração contábil/fiscal necessária.');}
   else{lrStatus='apto';lrReasons.push('Condições declaradas como atendidas; validar enquadramento e método de apuração.');}
