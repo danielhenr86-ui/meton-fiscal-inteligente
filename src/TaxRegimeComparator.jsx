@@ -50,13 +50,13 @@ export default function TaxRegimeComparator({data,org,session,notify,showError,s
  const amounts={commerce:parseBR(commerce),industry:parseBR(industry),serviceIII:parseBR(serviceIII),serviceIV:parseBR(serviceIV),serviceR:parseBR(serviceR),other:parseBR(otherRevenue)};
  const monthlyRevenue=Object.values(amounts).reduce((a,b)=>a+b,0),annualProjection=monthlyRevenue*12,rbt=parseBR(rbt12),meiYear=parseBR(meiYearRevenue),lpPrior=parseBR(lpPriorRevenue),previousMonths=Math.min(12,Math.max(1,Number(priorYearMonths)||12)),lpLimit=6500000*previousMonths,fs=parseBR(fs12),pay=parseBR(payroll),payIV=parseBR(payrollIV),taxableMargin=Math.min(100,Math.max(0,parseBR(margin)))/100,credit=parseBR(credits),employer= Math.max(0,parseBR(employerRate))/100;
  const factor=(fs===0&&rbt===0)?0.01:fs===0?0.01:rbt===0?0.28:fs/rbt;
- const lpMandatory=lpFinancialSector||lpForeignIncome||lpTaxBenefit||lpEstimation||lpFactoring||lpSecuritization;\n const meiAnnualLimit=meiType==='transportador'?251600:81000;
+ const lpMandatory=lpFinancialSector||lpForeignIncome||lpTaxBenefit||lpEstimation||lpFactoring||lpSecuritization;
+ const meiAnnualLimit=meiType==='transportador'?251600:81000;
  const factorAnnexCalculated=factor>=.28?'III':'V';
  const factorAnnex=amounts.serviceR<=0?'Não aplicável':factorApplies?factorAnnexCalculated:'A confirmar';
  const revenueComplete=monthlyRevenue>0&&amounts.other===0;
  const eligibility=useMemo(()=>{
   const activeMonths=Math.min(12,Math.max(1,Number(monthsActive)||12));
-  const meiAnnualLimit=meiType==='transportador'?251600:81000;
   const meiLimit=meiAnnualLimit/12*activeMonths;
   const meiProjection=monthlyRevenue*activeMonths;
   const meiReasons=[],snReasons=[],lpReasons=[],lrReasons=[];
@@ -113,7 +113,7 @@ export default function TaxRegimeComparator({data,org,session,notify,showError,s
   out.push({id:'LP',name:'Lucro Presumido',status:eligibility.LP.status,amount:eligibility.LP.status==='apto'?lpAmount:null,reason:eligibility.LP.reasons.join(' '),details:['IRPJ: '+money(lpIrpj)+'/ano; CSLL: '+money(lpCsll)+'/ano.',Number(year)===2026?'PIS/COFINS cumulativos estimados em 3,65% da receita: '+money(lpPisCofins)+'/ano.':'PIS/COFINS não calculados em 2027; CBS/IBS e demais tributos devem ser informados no campo de tributos indiretos.','Encargos patronais estimados conforme percentual informado: '+money(lpPayroll)+'/ano.','Tributos indiretos adicionais informados manualmente: '+money(parseBR(lpExtra)*12)+'/ano.']});
   const profitBase=gross*taxableMargin,lrIrpj=profitBase*.15+Math.max(0,profitBase-240000)*.10,lrCsll=profitBase*.09,lrPisCofins=Number(year)===2026?Math.max(0,gross*.0925-credit*12):0;
   const lrPayroll=pay*employer*12,lrAmount=lrIrpj+lrCsll+lrPisCofins+lrPayroll+parseBR(lrExtra)*12;
-  out.push({id:'LR',name:'Lucro Real',status:eligibility.LR.status,amount:eligibility.LR.status==='apto'?lrAmount:null,reason:eligibility.LR.reasons.join(' '),details:['Lucro tributável estimado pela margem informada: '+money(profitBase)+'/ano.','IRPJ: '+money(lrIrpj)+'/ano; CSLL: '+money(lrCsll)+'/ano.',Number(year)===2026?Number(year)===2026?'PIS/COFINS não cumulativos estimados em 9,25%, menos créditos informados: '+money(lrPisCofins)+'/ano.':'PIS/COFINS não calculados em 2027; CBS/IBS e demais tributos devem ser informados no campo de tributos indiretos.':'PIS/COFINS não calculados em 2027; CBS/IBS e demais tributos devem ser informados no campo de tributos indiretos.','Encargos patronais estimados conforme percentual informado: '+money(lrPayroll)+'/ano.','Tributos indiretos adicionais informados manualmente: '+money(parseBR(lrExtra)*12)+'/ano.']});
+  out.push({id:'LR',name:'Lucro Real',status:eligibility.LR.status,amount:eligibility.LR.status==='apto'?lrAmount:null,reason:eligibility.LR.reasons.join(' '),details:['Lucro tributável estimado pela margem informada: '+money(profitBase)+'/ano.','IRPJ: '+money(lrIrpj)+'/ano; CSLL: '+money(lrCsll)+'/ano.',Number(year)===2026?'PIS/COFINS não cumulativos estimados em 9,25%, menos créditos informados: '+money(lrPisCofins)+'/ano.':'PIS/COFINS não calculados em 2027; CBS/IBS e demais tributos devem ser informados no campo de tributos indiretos.','Encargos patronais estimados conforme percentual informado: '+money(lrPayroll)+'/ano.','Tributos indiretos adicionais informados manualmente: '+money(parseBR(lrExtra)*12)+'/ano.']});
   return out.sort((a,b)=>{const rank={apto:0,pendente:1,bloqueado:2};if(rank[a.status]!==rank[b.status])return rank[a.status]-rank[b.status];if(a.amount===null)return 1;if(b.amount===null)return -1;return a.amount-b.amount;});
  },[monthlyRevenue,rbt,year,amounts,meiDas,meiExtra,snExtra,lpExtra,lrExtra,pay,payIV,employer,credit,taxableMargin,factor,factorAnnex,factorAnnexCalculated,factorApplies,eligibility]);
  const ranked=results.filter(x=>x.status==='apto'&&x.amount!==null),best=ranked[0];
