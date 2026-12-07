@@ -34,7 +34,7 @@ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 const digits=s=>String(s||'').replace(/\D/g,'');
 const formatCode=s=>{const d=digits(s);return d.length===7?d.slice(0,4)+'-'+d.slice(4,5)+'/'+d.slice(5):String(s||'').trim()};
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const parseMoney=v=>{const raw=String(v??'').trim().replace(/R\\$/gi,'').replace(/\\s/g,'');if(!raw)return 0;const comma=raw.lastIndexOf(','),dot=raw.lastIndexOf('.');let normalized=raw;if(comma>=0&&dot>=0)normalized=comma>dot?raw.replace(/\\./g,'').replace(',','.'):raw.replace(/,/g,'');else if(comma>=0)normalized=raw.replace(/\\./g,'').replace(',','.');else if(dot>=0&&raw.length-dot-1===3)normalized=raw.replace(/\\./g,'');const n=Number(normalized);return Number.isFinite(n)?n:NaN;};
+const parseMoney=v=>{const raw=String(v??'').trim().replace(/R\$/gi,'').replace(/\s/g,'');if(!raw)return 0;const comma=raw.lastIndexOf(','),dot=raw.lastIndexOf('.');let normalized=raw;if(comma>=0&&dot>=0)normalized=comma>dot?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'');else if(comma>=0)normalized=raw.replace(/\./g,'').replace(',','.');else if(dot>=0&&raw.length-dot-1===3)normalized=raw.replace(/\./g,'');const n=Number(normalized);return Number.isFinite(n)?n:NaN;};
 function Pill({tone='neutral',children}){return <span className={'cnae-pill '+tone}>{children}</span>}
 export default function CnaeIntelligence({data}){
  const [catalog,C]=useState([]),[loading,L]=useState(true),[loadError,LE]=useState(''),[query,Q]=useState(''),[selected,S]=useState(null),[company,Company]=useState(''),[subjectToR,R]=useState(false),[fs,FS]=useState(''),[rbt,RBT]=useState(''),[factorYear,FY]=useState('2027');
