@@ -14,7 +14,7 @@ A tela “Compor proposta” agora permite:
 - Conferir o texto extraído e editar manualmente as declarações/competências.
 - Recalcular e salvar a composição com base nos preços mantidos no banco.
 - Aplicar a taxa fixa de urgência, quando selecionada.
-- Consultar propostas recentes e reabrir seus documentos para nova leitura.
+- Consultar propostas recentes e reabrir seus documentos para nova leitura.\n- Reenviar o PDF ao mesmo rascunho se o upload falhar.\n- Reabrir e editar composições de propostas ainda em rascunho/revisão; cada novo salvamento gera outro registro de cálculo.\n- Bloquear início de proposta quando a tabela vigente não possui itens de preço.
 
 A correspondência de CNPJ com empresa cadastrada é usada para sugerir/vincular a empresa. Se não houver correspondência, a proposta permanece vinculada à empresa selecionada e o usuário recebe um alerta.
 
