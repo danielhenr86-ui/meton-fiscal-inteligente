@@ -1,7 +1,10 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {supabase} from './supabase';
 import {FileUp,FileText,Plus,Trash2,RefreshCw,CheckCircle2,AlertTriangle,Download,CalendarDays,Calculator,LockKeyhole} from 'lucide-react';
 const BUCKET='proposal-pdfs';
+pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker;
 const MAX_BYTES=10*1024*1024;
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const money=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -11,8 +14,6 @@ const monthLabel=value=>{if(!value)return 'Selecione a competência';const [y,m]
 const statusName={draft:'Rascunho',review:'Em revisão',issued:'Emitida',accepted:'Aceita',rejected:'Rejeitada',cancelled:'Cancelada'};
 
 async function extractPdf(file,priceItems){
- const [pdfjsLib,workerModule]=await Promise.all([import('pdfjs-dist'),import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
- pdfjsLib.GlobalWorkerOptions.workerSrc=workerModule.default;
  const bytes=new Uint8Array(await file.arrayBuffer());
  const pdf=await pdfjsLib.getDocument({data:bytes}).promise;
  if(pdf.numPages>200)throw new Error('O PDF possui mais de 200 páginas. Divida o documento para continuar.');
