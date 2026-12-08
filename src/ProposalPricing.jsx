@@ -1,9 +1,9 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {supabase} from './supabase';
-import {BadgeDollarSign,CalendarDays,CheckCircle2,Copy,Plus,RefreshCw,Trash2,FileText,LockKeyhole} from 'lucide-react';
+import {BadgeDollarSign,CalendarDays,CheckCircle2,Plus,RefreshCw,Trash2,FileText,LockKeyhole} from 'lucide-react';
 
 const money=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const codeFor=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 const statusLabel={draft:'Rascunho',active:'Vigente',archived:'Arquivada'};
 
