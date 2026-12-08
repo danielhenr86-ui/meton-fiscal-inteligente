@@ -86,13 +86,12 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   setLoadingPrices(true);
   const date=today();
   const {data:tableRows,error:tableError}=await supabase.from('pricing_tables').select('*').eq('org_id',org).eq('status','active').lte('valid_from',date).or('valid_until.is.null,valid_until.gte.'+date).order('version',{ascending:false}).limit(1);
-  if(tableError){showError('Falha ao consultar tabela vigente: '+tableError.message);setLoadingPrices(false);return;}
+  if(tableError){showError('Falha ao consultar tabela vigente: '+tableError.message);setTables([]);setActivePriceItems([]);if(!current){setPriceItems([]);setSelectedTable(null);}setLoadingPrices(false);return;}
   const nextTable=tableRows?.[0]||null;
   setTables(nextTable?[nextTable]:[]);
-  setSelectedTable(nextTable);
   if(nextTable){
    const {data:items,error}=await supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',nextTable.id).order('declaration_name');
-   if(error)showError('Falha ao carregar preços: '+error.message);else{setActivePriceItems(items||[]);if(!current){setPriceItems(items||[]);setSelectedTable(nextTable);}}
+   if(error){showError('Falha ao carregar preços: '+error.message);setActivePriceItems([]);if(!current)setPriceItems([]);}else{setActivePriceItems(items||[]);if(!current){setPriceItems(items||[]);setSelectedTable(nextTable);}}
   }else{setActivePriceItems([]);if(!current){setPriceItems([]);setSelectedTable(null);}}
   setLoadingPrices(false);
   const {data:proposalRows,error:proposalError}=await supabase.from('proposals').select('*').eq('org_id',org).order('created_at',{ascending:false}).limit(30);
