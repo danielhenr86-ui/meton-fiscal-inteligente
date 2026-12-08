@@ -18,7 +18,7 @@ PR: #1 (rascunho, não mesclada)
 - A definição efetiva da RPC foi consultada após a migração e contém a validação de tipo e nulidade.
 - O histórico Supabase registra a nova migração.
 - Advisor Supabase: verificações de segurança, performance e saúde concluídas; permanece o alerta de proteção contra senhas vazadas desativada.
-- O commit mais recente do frontend está aguardando build Preview no Vercel. O resultado precisa ser conferido antes de declarar a etapa aprovada.
+- Build Preview do commit `3e7fd71a30900cece811269af8f4b6b04f338b85` concluído como READY; check Vercel no GitHub = success. O build passou pelo check estático e pelo Vite.
 
 ## Pendências que impedem considerar o módulo finalizado
 
@@ -29,7 +29,7 @@ PR: #1 (rascunho, não mesclada)
 5. A leitura PDF.js cobre texto selecionável. OCR para documentos digitalizados permanece pendente.
 6. A expiração em sete dias ainda é apenas metadado. A exclusão física automática no Storage não está implementada.
 7. Multas e encargos oficiais permanecem fora do cálculo de honorários e precisam ser apurados separadamente.
-8. Otimização do bundle PDF.js (divisão de chunks) permanece pendente.
+8. Divisão de chunks configurada e validada: chunk principal 277,57 kB (gzip 79,45 kB), PDF.js 333,06 kB (gzip 98,09 kB), worker 1.375,84 kB. O aviso de chunk JS acima de 500 kB deixou de aparecer; o worker continua um asset grande, mas separado.
 
 ## Governança
 
