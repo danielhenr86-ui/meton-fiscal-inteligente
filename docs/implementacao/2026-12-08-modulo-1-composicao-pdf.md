@@ -70,7 +70,7 @@ Migração `20261208002148` remove o índice duplicado detectado pelo Advisor, p
 
 - Mudanças limitadas ao Módulo 1.
 - Módulos 2, 3 e 4 não foram alterados.
-- Nenhuma publicação em produção.
+- Nenhuma publicação em produção.\n- As variáveis VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY no Vercel têm alvo production, preview e development. Portanto, este Preview usa o mesmo backend Supabase de produção; não realizar testes de escrita/upload nele até existir um projeto Supabase de homologação isolado.
 - PR #1 permanece em rascunho e não foi mesclada.
 - O histórico remoto de migrações antigas continua divergente do repositório. Não executar replay ou `db push` automático antes de reconciliar o baseline.
 - O aviso de segurança ainda presente no Supabase é a proteção contra senhas vazadas desativada, já existente antes desta etapa.
