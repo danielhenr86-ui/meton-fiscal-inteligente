@@ -64,6 +64,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const [file,setFile]=useState(null);
  const [urgency,setUrgency]=useState(false);
  const [busy,setBusy]=useState(false);
+ const [uploadPending,setUploadPending]=useState(false);
  const [current,setCurrent]=useState(null);
  const [documentMeta,setDocumentMeta]=useState(null);
  const [extraction,setExtraction]=useState(null);
@@ -75,7 +76,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const activeTable=tables[0]||null;
  const totalPreview=useMemo(()=>rows.reduce((sum,row)=>sum+Number(priceItems.find(p=>p.declaration_code===row.declaration_code)?.price_per_competence||0),0),[rows,priceItems]);
  const editable=Boolean(current&&['draft','review'].includes(current.status));
- const canCreate=canWrite&&Boolean(activeTable)&&Boolean(companyId)&&Boolean(file)&&!busy;
+ const canCreate=canWrite&&Boolean(activeTable)&&Boolean(companyId)&&Boolean(file)&&!busy&&!uploadPending;
 
  const load=useCallback(async()=>{
   if(!org)return;
@@ -109,7 +110,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){showError('Envie um arquivo PDF.');return;}
   if(file.size>MAX_BYTES){showError('O PDF excede o limite de 10 MB.');return;}
   if(file.size===0){showError('O arquivo está vazio.');return;}
-  setBusy(true);setCurrent(null);setExtraction(null);setRows([]);setSaved(false);setResult(null);setDocumentMeta(null);
+  setBusy(true);setCurrent(null);setUploadPending(false);setUrgency(false);setExtraction(null);setRows([]);setSaved(false);setResult(null);setDocumentMeta(null);
   let parsed=null,parseError='';
   try{parsed=await extractPdf(file,priceItems);}catch(error){parseError=error.message||'Não foi possível extrair o texto do PDF.';}
   try{
@@ -121,7 +122,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
     urgency_applied:false,urgency_fee:0
    }).select('*').single();
    if(proposalError)throw proposalError;
-   setCurrent(proposal);setSelectedTable(activeTable);setCompanyId(finalCompanyId);
+   setCurrent(proposal);setUploadPending(true);setSelectedTable(activeTable);setCompanyId(finalCompanyId);
    const path=org+'/'+proposal.id+'/'+crypto.randomUUID()+'.pdf';
    const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,file,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});
    if(uploadError)throw new Error('O rascunho foi criado, mas o envio do PDF falhou: '+uploadError.message);
@@ -134,7 +135,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
     expires_at:new Date(Date.now()+7*24*60*60*1000).toISOString()
    }).select('*').single();
    if(docError){await supabase.storage.from(BUCKET).remove([path]);throw new Error('PDF enviado, mas não foi possível registrar seus metadados: '+docError.message);}
-   setDocumentMeta(doc);
+   setDocumentMeta(doc);setUploadPending(false);
    setExtraction(parsed?{...parsed,error:parseError}:null);
    if(parsed){
     const matched=parsed.declarations;
@@ -152,6 +153,40 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    else notify('PDF enviado e texto extraído. Revise todas as sugestões antes de salvar a composição.');
    await load();
   }catch(error){showError(error.message||'Não foi possível criar a proposta.');await load();}
+  finally{setBusy(false);}
+ }
+
+ async function retryUpload(){
+  if(!current||!file||!uploadPending||busy)return;
+  setBusy(true);
+  let parsed=null,parseError='';
+  try{parsed=await extractPdf(file,priceItems);}catch(error){parseError=error.message||'Não foi possível extrair o texto do PDF.';}
+  try{
+   const path=org+'/'+current.id+'/'+crypto.randomUUID()+'.pdf';
+   const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,file,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});
+   if(uploadError)throw uploadError;
+   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+   const sha256=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+   const {data:doc,error:docError}=await supabase.from('proposal_documents').insert({
+    org_id:org,proposal_id:current.id,storage_path:path,file_sha256:sha256,
+    file_size_bytes:file.size,mime_type:'application/pdf',
+    extraction_status:parsed&&parsed.text.trim().length>30?'needs_review':'failed',
+    expires_at:new Date(Date.now()+7*24*60*60*1000).toISOString()
+   }).select('*').single();
+   if(docError){await supabase.storage.from(BUCKET).remove([path]);throw docError;}
+   setDocumentMeta(doc);setUploadPending(false);setExtraction(parsed?{...parsed,error:parseError}:null);
+   if(parsed){
+    const suggestions=[];
+    for(const declaration of parsed.declarations)for(const competence of (parsed.competences.length?parsed.competences:['']))suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+    setRows(suggestions);
+    const cnpj=parsed.cnpjs[0];
+    const company=companies.find(c=>c.id===current.company_id);
+    if(cnpj&&company&&cnpjDigits(company.cnpj)!==cnpj)showError('O CNPJ do PDF não corresponde à empresa vinculada à proposta. Confira o cadastro.');
+   }
+   if(parseError)showError(parseError+' O arquivo foi armazenado e poderá ser revisado manualmente.');
+   else if(!parsed?.text.trim())showError('O PDF não contém texto selecionável. Preencha manualmente; OCR ainda não está disponível.');
+   else notify('PDF enviado e texto extraído. Revise as sugestões.');
+  }catch(error){showError('Não foi possível anexar o PDF ao rascunho: '+(error.message||'erro desconhecido'));}
   finally{setBusy(false);}
  }
 
@@ -229,6 +264,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   </section>}
   {current&&<section className="panel proposal-review">
    <div className="panel-title"><div><span className="eyebrow">PROPOSTA EM RASCUNHO</span><h3>{companyName(current.company_id)}</h3><p className="muted">Criada em {new Date(current.created_at).toLocaleString('pt-BR')} · {current.id.slice(0,8).toUpperCase()}</p></div><span className="pricing-status draft">{statusName[current.status]||'Rascunho'}</span></div>
+   {uploadPending&&<div className="note"><AlertTriangle size={16}/> O rascunho existe, mas o PDF ainda não foi anexado. Tente novamente com o arquivo selecionado. <button className="secondary" onClick={retryUpload} disabled={busy}>{busy?'Enviando...':'Tentar enviar PDF novamente'}</button></div>}
    {documentMeta&&<div className="proposal-file-selected"><FileText size={18}/><span>PDF da Receita Federal<small>{(Number(documentMeta.file_size_bytes||0)/1024/1024).toFixed(2)} MB · Expira em {new Date(documentMeta.expires_at).toLocaleDateString('pt-BR')}</small></span><button type="button" onClick={downloadSource} disabled={downloadBusy}><Download size={15}/></button></div>}
    {extraction?<div className="extraction-panel"><div className="extraction-heading"><div><b>Leitura do PDF</b><small>{extraction.pages} páginas · {extraction.text.length.toLocaleString('pt-BR')} caracteres</small></div><span className="pricing-status draft">Conferência necessária</span></div><div className="extraction-facts"><div><small>CNPJ(s) identificado(s)</small><strong>{extraction.cnpjs.length?extraction.cnpjs.map(v=>v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')).join(', '):'Não identificado'}</strong></div><div><small>Competências sugeridas</small><strong>{extraction.competences.length?extraction.competences.map(monthLabel).join(', '):'Nenhuma encontrada'}</strong></div><div><small>Declarações correspondentes à tabela</small><strong>{extraction.declarations.length}</strong></div></div><details><summary>Visualizar texto extraído</summary><pre className="extracted-text">{extraction.text.slice(0,12000)}{extraction.text.length>12000?'\n\n[Texto truncado na visualização]':''}</pre></details></div>:documentMeta&&<div className="note"><AlertTriangle size={16}/> O arquivo foi armazenado, mas não há texto extraído nesta sessão. Tente refazer a leitura ou informe os dados manualmente.</div>}
    {documentMeta&&<div className="inline-actions extraction-actions"><button className="secondary" onClick={reextract} disabled={busy}><RefreshCw size={15}/> Refazer leitura</button><span className="muted">A extração automática é sugestiva e exige conferência humana.</span></div>}
