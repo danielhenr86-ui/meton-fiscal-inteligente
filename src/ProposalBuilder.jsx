@@ -61,6 +61,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const [selectedTable,setSelectedTable]=useState(null);
  const [priceItems,setPriceItems]=useState([]);
  const [activePriceItems,setActivePriceItems]=useState([]);
+ const [loadingPrices,setLoadingPrices]=useState(true);
  const [proposals,setProposals]=useState([]);
  const [companyId,setCompanyId]=useState('');
  const [file,setFile]=useState(null);
@@ -78,13 +79,14 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const activeTable=tables[0]||null;
  const totalPreview=useMemo(()=>rows.reduce((sum,row)=>sum+Number(priceItems.find(p=>p.declaration_code===row.declaration_code)?.price_per_competence||0),0),[rows,priceItems]);
  const editable=Boolean(current&&['draft','review'].includes(current.status));
- const canCreate=canWrite&&Boolean(activeTable)&&Boolean(companyId)&&Boolean(file)&&!busy&&!uploadPending;
+ const canCreate=canWrite&&Boolean(activeTable)&&activePriceItems.length>0&&!loadingPrices&&Boolean(companyId)&&Boolean(file)&&!busy&&!uploadPending;
 
  const load=useCallback(async()=>{
   if(!org)return;
+  setLoadingPrices(true);
   const date=today();
   const {data:tableRows,error:tableError}=await supabase.from('pricing_tables').select('*').eq('org_id',org).eq('status','active').lte('valid_from',date).or('valid_until.is.null,valid_until.gte.'+date).order('version',{ascending:false}).limit(1);
-  if(tableError){showError('Falha ao consultar tabela vigente: '+tableError.message);return;}
+  if(tableError){showError('Falha ao consultar tabela vigente: '+tableError.message);setLoadingPrices(false);return;}
   const nextTable=tableRows?.[0]||null;
   setTables(nextTable?[nextTable]:[]);
   setSelectedTable(nextTable);
@@ -92,6 +94,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    const {data:items,error}=await supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',nextTable.id).order('declaration_name');
    if(error)showError('Falha ao carregar preços: '+error.message);else{setActivePriceItems(items||[]);if(!current){setPriceItems(items||[]);setSelectedTable(nextTable);}}
   }else{setActivePriceItems([]);if(!current){setPriceItems([]);setSelectedTable(null);}}
+  setLoadingPrices(false);
   const {data:proposalRows,error:proposalError}=await supabase.from('proposals').select('*').eq('org_id',org).order('created_at',{ascending:false}).limit(30);
   if(proposalError)showError('Falha ao carregar propostas: '+proposalError.message);else setProposals(proposalRows||[]);
  },[org,showError,current]);
@@ -257,7 +260,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   {!activeTable&&<div className="panel"><div className="empty"><AlertTriangle size={30}/><strong>Não existe tabela de preços vigente</strong><span>Configure e ative uma tabela antes de iniciar uma proposta.</span><button className="primary" onClick={()=>setPage('proposal-pricing')}>Abrir precificação</button></div></div>}
   {activeTable&&<section className="panel">
    <div className="panel-title"><div><span className="eyebrow">TABELA VIGENTE · V{activeTable.version}</span><h3>{activeTable.name}</h3><p className="muted">{priceItems.length} tipos de declaração disponíveis · Urgência {money(activeTable.urgency_fee)}</p></div><span className="pricing-status active">Vigente</span></div>
-   {!companies.length?<div className="note">Cadastre uma empresa no módulo Empresas antes de iniciar a proposta.</div>:<form className="form proposal-start-form" onSubmit={createProposal}>
+   {loadingPrices?<div className="note">Consultando a tabela vigente e os preços cadastrados...</div>:!activePriceItems.length?<div className="note"><AlertTriangle size={16}/> A tabela vigente ainda não possui tipos de declaração com preço. Configure os preços antes de iniciar uma proposta. <button className="secondary" onClick={()=>setPage('proposal-pricing')}>Configurar preços</button></div>:!companies.length?<div className="note">Cadastre uma empresa no módulo Empresas antes de iniciar a proposta.</div>:<form className="form proposal-start-form" onSubmit={createProposal}>
     <label className="field">Empresa<select required value={companyId} onChange={e=>setCompanyId(e.target.value)}><option value="">Selecione a empresa...</option>{companies.map(c=><option key={c.id} value={c.id}>{c.razao_social} · {c.cnpj}</option>)}</select></label>
     <label className="field">PDF da Receita Federal<input type="file" accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>PDF privado, até 10 MB. Metadados registram expiração em 7 dias; exclusão automática ainda não está configurada.</small></label>
     {file&&<div className="proposal-file-selected"><FileText size={18}/><span>{file.name}<small>{(file.size/1024/1024).toFixed(2)} MB</small></span><button type="button" onClick={()=>setFile(null)} aria-label="Remover arquivo">×</button></div>}
