@@ -177,3 +177,4 @@ revoke all on function private.has_org_role(uuid,public.org_role[]) from public,
 revoke all on function private.can_write(uuid) from public,anon;
 grant execute on function private.is_member(uuid),private.has_org_role(uuid,public.org_role[]),private.can_write(uuid) to authenticated;
 grant execute on function public.is_active_session() to authenticated;
+revoke all on function public.handle_new_user() from public,anon,authenticated;
