@@ -4,6 +4,7 @@ import ClientFees from './ClientFees';
 import ObligationEngine from './ObligationEngine';
 import CnaeIntelligence from './CnaeIntelligence';
 import TaxRegimeComparator from './TaxRegimeComparator';
+import ProposalPricing from './ProposalPricing';
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
@@ -11,11 +12,11 @@ import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBa
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,Reports,UserProfile} from './views';
 
 const nav=[
-['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['certificates','Certidões',FileBadge],['fees','Honorários e serviços',ClipboardCheck],['tasks','Pendências e agenda',CalendarDays],['obligation-engine','Motor de obrigações',RefreshCw],['obligations','Obrigações',ClipboardCheck],['cnae-intelligence','Consulta CNAE',Search],['tax-comparator','Comparar regimes',Calculator],['audits','Auditoria',ShieldCheck],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['compliance','Compliance documental',ShieldCheck],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users],['profile','Meu perfil',Users]
+['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['certificates','Certidões',FileBadge],['fees','Honorários e serviços',ClipboardCheck],['proposal-pricing','Precificação de propostas',ClipboardCheck],['tasks','Pendências e agenda',CalendarDays],['obligation-engine','Motor de obrigações',RefreshCw],['obligations','Obrigações',ClipboardCheck],['cnae-intelligence','Consulta CNAE',Search],['tax-comparator','Comparar regimes',Calculator],['audits','Auditoria',ShieldCheck],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['compliance','Compliance documental',ShieldCheck],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users],['profile','Meu perfil',Users]
 ];
 const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','change_log','memberships','client_services','fee_charges','client_contact_agenda','financial_history','obligation_assessments','company_activity_events','company_partners'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
-const sections={'tax-comparator':TaxRegimeComparator,'cnae-intelligence':CnaeIntelligence,'obligation-engine':ObligationEngine,compliance:DocumentCompliance,chat:TeamChat,fees:ClientFees,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team,profile:UserProfile};
+const sections={'tax-comparator':TaxRegimeComparator,'cnae-intelligence':CnaeIntelligence,'obligation-engine':ObligationEngine,compliance:DocumentCompliance,chat:TeamChat,fees:ClientFees,'proposal-pricing':ProposalPricing,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team,profile:UserProfile};
 
 async function claimActiveSession(current){
  if(!current)return null;
