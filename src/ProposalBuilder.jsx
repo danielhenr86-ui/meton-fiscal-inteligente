@@ -60,6 +60,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const [tables,setTables]=useState([]);
  const [selectedTable,setSelectedTable]=useState(null);
  const [priceItems,setPriceItems]=useState([]);
+ const [activePriceItems,setActivePriceItems]=useState([]);
  const [proposals,setProposals]=useState([]);
  const [companyId,setCompanyId]=useState('');
  const [file,setFile]=useState(null);
@@ -89,11 +90,11 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   setSelectedTable(nextTable);
   if(nextTable){
    const {data:items,error}=await supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',nextTable.id).order('declaration_name');
-   if(error)showError('Falha ao carregar preços: '+error.message);else setPriceItems(items||[]);
-  }else setPriceItems([]);
+   if(error)showError('Falha ao carregar preços: '+error.message);else{setActivePriceItems(items||[]);if(!current){setPriceItems(items||[]);setSelectedTable(nextTable);}}
+  }else{setActivePriceItems([]);if(!current){setPriceItems([]);setSelectedTable(null);}}
   const {data:proposalRows,error:proposalError}=await supabase.from('proposals').select('*').eq('org_id',org).order('created_at',{ascending:false}).limit(30);
   if(proposalError)showError('Falha ao carregar propostas: '+proposalError.message);else setProposals(proposalRows||[]);
- },[org,showError]);
+ },[org,showError,current]);
 
  useEffect(()=>{load()},[load]);
 
@@ -113,7 +114,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   if(file.size===0){showError('O arquivo está vazio.');return;}
   setBusy(true);setCurrent(null);setUploadPending(false);setUrgency(false);setExtraction(null);setRows([]);setSaved(false);setResult(null);setDocumentMeta(null);
   let parsed=null,parseError='';
-  try{parsed=await extractPdf(file,priceItems);}catch(error){parseError=error.message||'Não foi possível extrair o texto do PDF.';}
+  try{parsed=await extractPdf(file,activePriceItems);}catch(error){parseError=error.message||'Não foi possível extrair o texto do PDF.';}
   try{
    const detectedCnpj=parsed?.cnpjs?.[0];
    const matchedCompany=detectedCnpj?companies.find(c=>cnpjDigits(c.cnpj)===detectedCnpj):null;
@@ -123,7 +124,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
     urgency_applied:false,urgency_fee:0
    }).select('*').single();
    if(proposalError)throw proposalError;
-   setCurrent(proposal);setUploadPending(true);setSelectedTable(activeTable);setCompanyId(finalCompanyId);
+   setCurrent(proposal);setUploadPending(true);setSelectedTable(activeTable);setPriceItems(activePriceItems);setCompanyId(finalCompanyId);
    const path=org+'/'+proposal.id+'/'+crypto.randomUUID()+'.pdf';
    const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,file,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});
    if(uploadError)throw new Error('O rascunho foi criado, mas o envio do PDF falhou: '+uploadError.message);
