@@ -90,9 +90,28 @@ as $$
   where s.user_id=auth.uid() and s.session_id=(auth.jwt()->>'session_id')::uuid)
 $$;
 
+create or replace function private.claim_active_session(_client_id text)
+returns boolean language plpgsql security definer set search_path='pg_catalog','public','auth'
+as $
+declare _uid uuid:=auth.uid(); _sid uuid; _cid uuid;
+begin
+ if _uid is null then return false; end if;
+ begin _sid:=(auth.jwt()->>'session_id')::uuid; exception when others then return false; end;
+ begin _cid:=_client_id::uuid; exception when others then return false; end;
+ if _sid is null then return false; end if;
+ insert into public.active_sessions(user_id,session_id,client_id,updated_at)
+ values(_uid,_sid,_cid,now())
+ on conflict(user_id) do update set session_id=excluded.session_id,client_id=excluded.client_id,updated_at=now();
+ return true;
+end $;
+
+create or replace function public.claim_active_session(_client_id text)
+returns boolean language sql set search_path='public','private'
+as $ select private.claim_active_session(_client_id) $;
+
 create or replace function public.is_active_session()
 returns boolean language sql stable set search_path='public','private'
-as $$ select private.is_active_session() $$;
+as $ select private.is_active_session() $;
 
 create or replace function private.is_member(_org uuid)
 returns boolean language sql stable security definer set search_path=''
@@ -171,10 +190,12 @@ grant usage on schema public,private to authenticated;
 grant select,insert,update,delete on public.organizations,public.memberships,public.profiles,public.companies to authenticated;
 grant select on public.active_sessions to authenticated;
 grant all on public.organizations,public.memberships,public.profiles,public.active_sessions,public.companies to service_role;
-revoke all on function private.is_active_session() from public,anon,authenticated;
+revoke all on function private.is_active_session() from public,anon;
+revoke all on function private.claim_active_session(text) from public,anon;
 revoke all on function private.is_member(uuid) from public,anon;
 revoke all on function private.has_org_role(uuid,public.org_role[]) from public,anon;
 revoke all on function private.can_write(uuid) from public,anon;
 grant execute on function private.is_member(uuid),private.has_org_role(uuid,public.org_role[]),private.can_write(uuid) to authenticated;
-grant execute on function public.is_active_session() to authenticated;
+grant execute on function public.is_active_session(),public.claim_active_session(text) to authenticated;
+grant execute on function private.is_active_session(),private.claim_active_session(text) to authenticated;
 revoke all on function public.handle_new_user() from public,anon,authenticated;
