@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import ProposalPrint from './ProposalPrint';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {supabase} from './supabase';
@@ -279,9 +280,10 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    })}</div>:<div className="empty compact"><CalendarDays size={25}/><strong>Nenhuma linha sugerida</strong><span>Adicione manualmente as declarações e competências que precisam ser regularizadas.</span></div>}
    <label className="proposal-urgency"><input type="checkbox" checked={urgency} disabled={saved||!editable} onChange={e=>setUrgency(e.target.checked)}/> Aplicar taxa fixa de urgência ({money(selectedTable?.urgency_fee||current.urgency_fee||0)})</label>
    <div className="proposal-total-preview"><div><small>Subtotal dos honorários</small><b>{money(totalPreview)}</b></div><div><small>Taxa de urgência</small><b>{money(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0)}</b></div><div><small>Total de honorários</small><strong>{money(totalPreview+(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0))}</strong></div></div>
-   {!saved&&editable?<div className="proposal-save-row"><p>Multas e encargos oficiais não foram calculados nesta etapa e não compõem o total de honorários.</p><button className="primary" onClick={saveComposition} disabled={busy||!editable||!rows.length}><Calculator size={16}/>{busy?'Salvando...':'Salvar composição e cálculo'}</button></div>:saved?<div className="proposal-saved"><CheckCircle2 size={18}/><span>Composição salva e registrada no histórico de cálculo. Total: <b>{money(result?.honorarios_total)}</b></span>{editable&&<button className="secondary" onClick={()=>{setSaved(false);setResult(null)}}>Editar composição</button>}</div>:null}
+   {!saved&&editable?<div className="proposal-save-row"><p>Multas e encargos oficiais não foram calculados nesta etapa e não compõem o total de honorários.</p><button className="primary" onClick={saveComposition} disabled={busy||!editable||!rows.length}><Calculator size={16}/>{busy?'Salvando...':'Salvar composição e cálculo'}</button></div>:saved?<div className="proposal-saved"><CheckCircle2 size={18}/><span>Composição salva e registrada no histórico de cálculo. Total: <b>{money(result?.honorarios_total)}</b></span>{editable&&<button className="secondary" onClick={()=>{setSaved(false);setResult(null)}}>Editar composição</button>}<button className="secondary" onClick={()=>window.print()}><Download size={15}/> Imprimir / salvar PDF</button></div>:null}
    {!editable&&<p className="note">Esta proposta não está em rascunho ou revisão e não pode ser alterada.</p>}
    <p className="proposal-pricing-disclaimer">Valores sujeitos à conferência do contador responsável. A leitura automática não substitui a análise do documento original.</p>
+   {saved&&result&&<ProposalPrint proposal={current} company={companies.find(c=>c.id===current.company_id)} pricingTable={selectedTable} rows={rows} priceItems={priceItems} result={result} urgency={urgency}/>}
   </section>}
   <section className="panel">
    <div className="panel-title"><div><h3>Propostas recentes</h3><p className="muted">Últimos 30 registros deste escritório.</p></div><button className="icon-button" onClick={load} title="Atualizar"><RefreshCw size={16}/></button></div>
