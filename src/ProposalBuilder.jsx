@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {supabase} from './supabase';
-import {FileUp,FileText,Plus,Trash2,RefreshCw,CheckCircle2,AlertTriangle,Download,Building2,CalendarDays,Calculator,LockKeyhole} from 'lucide-react';
+import {FileUp,FileText,Plus,Trash2,RefreshCw,CheckCircle2,AlertTriangle,Download,CalendarDays,Calculator,LockKeyhole} from 'lucide-react';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker;
 const BUCKET='proposal-pdfs';
@@ -59,6 +59,7 @@ async function extractPdf(file,priceItems){
 
 export default function ProposalBuilder({org,role,session,data,canWrite,notify,showError,setPage}){
  const [tables,setTables]=useState([]);
+ const [selectedTable,setSelectedTable]=useState(null);
  const [priceItems,setPriceItems]=useState([]);
  const [proposals,setProposals]=useState([]);
  const [companyId,setCompanyId]=useState('');
@@ -71,7 +72,6 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const [rows,setRows]=useState([]);
  const [saved,setSaved]=useState(false);
  const [result,setResult]=useState(null);
- const [selectedHistory,setSelectedHistory]=useState('');
  const [downloadBusy,setDownloadBusy]=useState(false);
  const companies=useMemo(()=>data.companies.filter(c=>!c.is_demo&&c.status!=='inativa'),[data.companies]);
  const activeTable=tables[0]||null;
@@ -85,6 +85,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   if(tableError){showError('Falha ao consultar tabela vigente: '+tableError.message);return;}
   const nextTable=tableRows?.[0]||null;
   setTables(nextTable?[nextTable]:[]);
+  setSelectedTable(nextTable);
   if(nextTable){
    const {data:items,error}=await supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',nextTable.id).order('declaration_name');
    if(error)showError('Falha ao carregar preços: '+error.message);else setPriceItems(items||[]);
@@ -113,12 +114,15 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   let parsed=null,parseError='';
   try{parsed=await extractPdf(file,priceItems);}catch(error){parseError=error.message||'Não foi possível extrair o texto do PDF.';}
   try{
+   const detectedCnpj=parsed?.cnpjs?.[0];
+   const matchedCompany=detectedCnpj?companies.find(c=>cnpjDigits(c.cnpj)===detectedCnpj):null;
+   const finalCompanyId=matchedCompany?.id||companyId;
    const {data:proposal,error:proposalError}=await supabase.from('proposals').insert({
-    org_id:org,company_id:companyId,pricing_table_id:activeTable.id,
+    org_id:org,company_id:finalCompanyId,pricing_table_id:activeTable.id,
     urgency_applied:false,urgency_fee:0
    }).select('*').single();
    if(proposalError)throw proposalError;
-   setCurrent(proposal);
+   setCurrent(proposal);setSelectedTable(activeTable);setCompanyId(finalCompanyId);
    const path=org+'/'+proposal.id+'/'+crypto.randomUUID()+'.pdf';
    const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,file,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});
    if(uploadError)throw new Error('O rascunho foi criado, mas o envio do PDF falhou: '+uploadError.message);
@@ -142,10 +146,8 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
     }
     setRows(suggestions);
    }else setRows([]);
-   const detected=parsed?.cnpjs?.[0];
-   const company=companies.find(c=>cnpjDigits(c.cnpj)===detected);
-   if(detected&&!company)showError('CNPJ extraído ('+detected+') não corresponde à empresa selecionada. Confira o documento e o cadastro.');
-   else if(detected&&company&&company.id!==companyId){setCompanyId(company.id);notify('CNPJ do PDF corresponde a '+company.razao_social+'. Confira a seleção da empresa.');}
+   if(detectedCnpj&&!matchedCompany)showError('CNPJ extraído ('+detectedCnpj+') não corresponde a nenhuma empresa cadastrada. A proposta foi vinculada à empresa selecionada; confira o documento e o cadastro.');
+   else if(matchedCompany&&matchedCompany.id!==companyId)notify('CNPJ do PDF corresponde a '+matchedCompany.razao_social+'. A proposta foi vinculada a essa empresa.');
    if(parseError)showError(parseError+' O arquivo foi armazenado e poderá ser revisado manualmente.');
    else if(!parsed?.text.trim())showError('O PDF não contém texto selecionável. É possível preencher os dados manualmente; OCR ainda não está disponível.');
    else notify('PDF enviado e texto extraído. Revise todas as sugestões antes de salvar a composição.');
@@ -181,15 +183,16 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  }
 
  function selectHistory(proposal){
-  setSelectedHistory(proposal.id);setCurrent(proposal);setResult(null);setSaved(false);setRows([]);
+  setCurrent(proposal);setResult(null);setSaved(false);setRows([]);setUrgency(Boolean(proposal.urgency_applied));
   setExtraction(null);setDocumentMeta(null);
   (async()=>{
-   const [{data:docs},{data:storedItems},{data:tableItems}]=await Promise.all([
+   const [{data:docs},{data:storedItems},{data:tableItems},{data:tableRow}]=await Promise.all([
     supabase.from('proposal_documents').select('*').eq('org_id',org).eq('proposal_id',proposal.id).order('created_at',{ascending:false}).limit(1),
     supabase.from('proposal_items').select('*').eq('org_id',org).eq('proposal_id',proposal.id),
-    supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',proposal.pricing_table_id)
+    supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',proposal.pricing_table_id),
+    supabase.from('pricing_tables').select('*').eq('org_id',org).eq('id',proposal.pricing_table_id).maybeSingle()
    ]);
-   setDocumentMeta(docs?.[0]||null);setPriceItems(tableItems||[]);
+   setDocumentMeta(docs?.[0]||null);setPriceItems(tableItems||[]);setSelectedTable(tableRow||null);
    if(storedItems?.length){setRows(storedItems.map(item=>({key:item.id,declaration_code:item.declaration_code,competence:item.competence})));setSaved(true);setResult({subtotal:proposal.subtotal,urgency_fee:proposal.urgency_fee,honorarios_total:proposal.honorarios_total,item_count:storedItems.length});}
   })();
  }
@@ -220,7 +223,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    <div className="panel-title"><div><span className="eyebrow">TABELA VIGENTE · V{activeTable.version}</span><h3>{activeTable.name}</h3><p className="muted">{priceItems.length} tipos de declaração disponíveis · Urgência {money(activeTable.urgency_fee)}</p></div><span className="pricing-status active">Vigente</span></div>
    {!companies.length?<div className="note">Cadastre uma empresa no módulo Empresas antes de iniciar a proposta.</div>:<form className="form proposal-start-form" onSubmit={createProposal}>
     <label className="field">Empresa<select required value={companyId} onChange={e=>setCompanyId(e.target.value)}><option value="">Selecione a empresa...</option>{companies.map(c=><option key={c.id} value={c.id}>{c.razao_social} · {c.cnpj}</option>)}</select></label>
-    <label className="field">PDF da Receita Federal<input type="file" accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>PDF privado, até 10 MB. Arquivo mantido por até 7 dias conforme metadados de expiração.</small></label>
+    <label className="field">PDF da Receita Federal<input type="file" accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>PDF privado, até 10 MB. Metadados registram expiração em 7 dias; exclusão automática ainda não está configurada.</small></label>
     {file&&<div className="proposal-file-selected"><FileText size={18}/><span>{file.name}<small>{(file.size/1024/1024).toFixed(2)} MB</small></span><button type="button" onClick={()=>setFile(null)} aria-label="Remover arquivo">×</button></div>}
     <div className="proposal-start-footer"><span>Honorários serão calculados com a tabela vigente. Multas oficiais permanecem separadas.</span><button className="primary" disabled={!canCreate}><FileUp size={16}/>{busy?'Processando PDF...':'Criar proposta e ler PDF'}</button></div>
    </form>}
@@ -235,8 +238,8 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
     const item=priceItems.find(p=>p.declaration_code===row.declaration_code);
     return <div className="proposal-line" key={row.key}><label className="field">Declaração<select value={row.declaration_code} disabled={saved} onChange={e=>updateRow(row.key,'declaration_code',e.target.value)}><option value="">Selecione...</option>{priceItems.map(p=><option key={p.id} value={p.declaration_code}>{p.declaration_name}</option>)}</select></label><label className="field">Competência<input type="month" value={row.competence} disabled={saved} onChange={e=>updateRow(row.key,'competence',e.target.value)}/></label><div className="proposal-line-price"><small>Honorário</small><b>{money(item?.price_per_competence||0)}</b></div>{!saved&&<button className="icon-button" title="Remover linha" onClick={()=>removeRow(row.key)}><Trash2 size={16}/></button>}</div>
    })}</div>:<div className="empty compact"><CalendarDays size={25}/><strong>Nenhuma linha sugerida</strong><span>Adicione manualmente as declarações e competências que precisam ser regularizadas.</span></div>}
-   <label className="proposal-urgency"><input type="checkbox" checked={urgency} disabled={saved} onChange={e=>setUrgency(e.target.checked)}/> Aplicar taxa fixa de urgência ({money(activeTable?.urgency_fee||current.urgency_fee||0)})</label>
-   <div className="proposal-total-preview"><div><small>Subtotal dos honorários</small><b>{money(totalPreview)}</b></div><div><small>Taxa de urgência</small><b>{money(urgency?(activeTable?.urgency_fee||current.urgency_fee||0):0)}</b></div><div><small>Total de honorários</small><strong>{money(totalPreview+(urgency?(activeTable?.urgency_fee||current.urgency_fee||0):0))}</strong></div></div>
+   <label className="proposal-urgency"><input type="checkbox" checked={urgency} disabled={saved} onChange={e=>setUrgency(e.target.checked)}/> Aplicar taxa fixa de urgência ({money(selectedTable?.urgency_fee||current.urgency_fee||0)})</label>
+   <div className="proposal-total-preview"><div><small>Subtotal dos honorários</small><b>{money(totalPreview)}</b></div><div><small>Taxa de urgência</small><b>{money(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0)}</b></div><div><small>Total de honorários</small><strong>{money(totalPreview+(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0))}</strong></div></div>
    {!saved?<div className="proposal-save-row"><p>Multas e encargos oficiais não foram calculados nesta etapa e não compõem o total de honorários.</p><button className="primary" onClick={saveComposition} disabled={busy||!rows.length}><Calculator size={16}/>{busy?'Salvando...':'Salvar composição e cálculo'}</button></div>:<div className="proposal-saved"><CheckCircle2 size={18}/><span>Composição salva e registrada no histórico de cálculo. Total: <b>{money(result?.honorarios_total)}</b></span></div>}
    <p className="proposal-pricing-disclaimer">Valores sujeitos à conferência do contador responsável. A leitura automática não substitui a análise do documento original.</p>
   </section>}
