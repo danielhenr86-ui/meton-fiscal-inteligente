@@ -1,0 +1,248 @@
+import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {supabase} from './supabase';
+import {FileUp,FileText,Plus,Trash2,RefreshCw,CheckCircle2,AlertTriangle,Download,Building2,CalendarDays,Calculator,LockKeyhole} from 'lucide-react';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker;
+const BUCKET='proposal-pdfs';
+const MAX_BYTES=10*1024*1024;
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const money=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const cnpjDigits=value=>String(value||'').replace(/\D/g,'');
+const monthLabel=value=>{if(!value)return 'Selecione a competência';const [y,m]=value.split('-');return m+'/'+y};
+const statusName={draft:'Rascunho',review:'Em revisão',issued:'Emitida',accepted:'Aceita',rejected:'Rejeitada',cancelled:'Cancelada'};
+
+async function extractPdf(file,priceItems){
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ const pdf=await pdfjsLib.getDocument({data:bytes}).promise;
+ if(pdf.numPages>200)throw new Error('O PDF possui mais de 200 páginas. Divida o documento para continuar.');
+ const pages=[];
+ for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+  const page=await pdf.getPage(pageNo);
+  const content=await page.getTextContent();
+  pages.push(content.items.map(item=>item.str||'').join(' '));
+ }
+ const text=pages.join('\n');
+ const normalized=normalize(text);
+ const cnpjs=[...new Set((text.match(/\b\d{2}[.\s]?\d{3}[.\s]?\d{3}[\/\s]?\d{4}[-\s]?\d{2}\b/g)||[]).map(cnpjDigits).filter(v=>v.length===14))];
+ const found=new Set();
+ const periodRegex=/\b(0?[1-9]|1[0-2])\s*[\/.-]\s*((?:19|20)\d{2})\b|\b((?:19|20)\d{2})\s*[-/]\s*(0[1-9]|1[0-2])\b/g;
+ let match;
+ while((match=periodRegex.exec(text))!==null){
+  const year=match[2]||match[3],month=String(match[1]||match[4]).padStart(2,'0');
+  found.add(year+'-'+month);
+ }
+ const aliases={
+  dctfweb:['dctf web','declaracao de debitos e creditos tributarios federais web'],
+  efd_reinf:['efd reinf','reinf'],
+  esocial:['e social','esocial'],
+  pgdas_d:['pgdas d','pgdas'],
+  dasn_simei:['dasn simei','declaracao anual do simples nacional do mei'],
+  defis:['defis','declaracao de informacoes socioeconomicas e fiscais'],
+  efd_contribuicoes:['efd contribuicoes','sped contribuicoes'],
+  efd_icms_ipi:['efd icms ipi','sped fiscal'],
+  ecf:['escrituracao contabil fiscal','ecf'],
+  ecd:['escrituracao contabil digital','ecd'],
+  dctf:['dctf mensal','dctf'],
+  gfip:['gfip sefip','gfip'],
+  dirf:['dirf'],
+  rais:['rais']
+ };
+ const declarations=priceItems.filter(item=>{
+  const terms=[item.declaration_name,item.declaration_code.replace(/_/g,' '),...(aliases[item.declaration_code]||[])].map(normalize).filter(v=>v.length>=3);
+  return terms.some(term=>normalized.includes(term));
+ });
+ return {text,pages:pdf.numPages,cnpjs,competences:[...found].sort(),declarations};
+}
+
+export default function ProposalBuilder({org,role,session,data,canWrite,notify,showError,setPage}){
+ const [tables,setTables]=useState([]);
+ const [priceItems,setPriceItems]=useState([]);
+ const [proposals,setProposals]=useState([]);
+ const [companyId,setCompanyId]=useState('');
+ const [file,setFile]=useState(null);
+ const [urgency,setUrgency]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [current,setCurrent]=useState(null);
+ const [documentMeta,setDocumentMeta]=useState(null);
+ const [extraction,setExtraction]=useState(null);
+ const [rows,setRows]=useState([]);
+ const [saved,setSaved]=useState(false);
+ const [result,setResult]=useState(null);
+ const [selectedHistory,setSelectedHistory]=useState('');
+ const [downloadBusy,setDownloadBusy]=useState(false);
+ const companies=useMemo(()=>data.companies.filter(c=>!c.is_demo&&c.status!=='inativa'),[data.companies]);
+ const activeTable=tables[0]||null;
+ const totalPreview=useMemo(()=>rows.reduce((sum,row)=>sum+Number(priceItems.find(p=>p.declaration_code===row.declaration_code)?.price_per_competence||0),0),[rows,priceItems]);
+ const canCreate=canWrite&&Boolean(activeTable)&&Boolean(companyId)&&Boolean(file)&&!busy;
+
+ const load=useCallback(async()=>{
+  if(!org)return;
+  const date=today();
+  const {data:tableRows,error:tableError}=await supabase.from('pricing_tables').select('*').eq('org_id',org).eq('status','active').lte('valid_from',date).or('valid_until.is.null,valid_until.gte.'+date).order('version',{ascending:false}).limit(1);
+  if(tableError){showError('Falha ao consultar tabela vigente: '+tableError.message);return;}
+  const nextTable=tableRows?.[0]||null;
+  setTables(nextTable?[nextTable]:[]);
+  if(nextTable){
+   const {data:items,error}=await supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',nextTable.id).order('declaration_name');
+   if(error)showError('Falha ao carregar preços: '+error.message);else setPriceItems(items||[]);
+  }else setPriceItems([]);
+  const {data:proposalRows,error:proposalError}=await supabase.from('proposals').select('*').eq('org_id',org).order('created_at',{ascending:false}).limit(30);
+  if(proposalError)showError('Falha ao carregar propostas: '+proposalError.message);else setProposals(proposalRows||[]);
+ },[org,showError]);
+
+ useEffect(()=>{load()},[load]);
+
+ function addRow(code='',competence=''){
+  setRows(old=>[...old,{key:crypto.randomUUID(),declaration_code:code,competence}]);setSaved(false);setResult(null);
+ }
+ function updateRow(key,field,value){
+  setRows(old=>old.map(row=>row.key===key?{...row,[field]:value}:row));setSaved(false);setResult(null);
+ }
+ function removeRow(key){setRows(old=>old.filter(row=>row.key!==key));setSaved(false);setResult(null);}
+
+ async function createProposal(event){
+  event.preventDefault();
+  if(!canCreate)return;
+  if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){showError('Envie um arquivo PDF.');return;}
+  if(file.size>MAX_BYTES){showError('O PDF excede o limite de 10 MB.');return;}
+  if(file.size===0){showError('O arquivo está vazio.');return;}
+  setBusy(true);setCurrent(null);setExtraction(null);setRows([]);setSaved(false);setResult(null);setDocumentMeta(null);
+  let parsed=null,parseError='';
+  try{parsed=await extractPdf(file,priceItems);}catch(error){parseError=error.message||'Não foi possível extrair o texto do PDF.';}
+  try{
+   const {data:proposal,error:proposalError}=await supabase.from('proposals').insert({
+    org_id:org,company_id:companyId,pricing_table_id:activeTable.id,
+    urgency_applied:false,urgency_fee:0
+   }).select('*').single();
+   if(proposalError)throw proposalError;
+   setCurrent(proposal);
+   const path=org+'/'+proposal.id+'/'+crypto.randomUUID()+'.pdf';
+   const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,file,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});
+   if(uploadError)throw new Error('O rascunho foi criado, mas o envio do PDF falhou: '+uploadError.message);
+   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+   const sha256=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+   const extractionStatus=parsed&&parsed.text.trim().length>30?'needs_review':'failed';
+   const {data:doc,error:docError}=await supabase.from('proposal_documents').insert({
+    org_id:org,proposal_id:proposal.id,storage_path:path,file_sha256:sha256,
+    file_size_bytes:file.size,mime_type:'application/pdf',extraction_status:extractionStatus,
+    expires_at:new Date(Date.now()+7*24*60*60*1000).toISOString()
+   }).select('*').single();
+   if(docError){await supabase.storage.from(BUCKET).remove([path]);throw new Error('PDF enviado, mas não foi possível registrar seus metadados: '+docError.message);}
+   setDocumentMeta(doc);
+   setExtraction(parsed?{...parsed,error:parseError}:null);
+   if(parsed){
+    const matched=parsed.declarations;
+    const suggestions=[];
+    for(const declaration of matched){
+     const periods=parsed.competences.length?parsed.competences:[''];
+     for(const competence of periods)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+    }
+    setRows(suggestions);
+   }else setRows([]);
+   const detected=parsed?.cnpjs?.[0];
+   const company=companies.find(c=>cnpjDigits(c.cnpj)===detected);
+   if(detected&&!company)showError('CNPJ extraído ('+detected+') não corresponde à empresa selecionada. Confira o documento e o cadastro.');
+   else if(detected&&company&&company.id!==companyId){setCompanyId(company.id);notify('CNPJ do PDF corresponde a '+company.razao_social+'. Confira a seleção da empresa.');}
+   if(parseError)showError(parseError+' O arquivo foi armazenado e poderá ser revisado manualmente.');
+   else if(!parsed?.text.trim())showError('O PDF não contém texto selecionável. É possível preencher os dados manualmente; OCR ainda não está disponível.');
+   else notify('PDF enviado e texto extraído. Revise todas as sugestões antes de salvar a composição.');
+   await load();
+  }catch(error){showError(error.message||'Não foi possível criar a proposta.');await load();}
+  finally{setBusy(false);}
+ }
+
+ async function saveComposition(){
+  if(!current||!canWrite||busy||saved)return;
+  if(!rows.length){showError('Adicione ao menos uma declaração e competência.');return;}
+  const clean=rows.map(row=>({declaration_code:row.declaration_code,competence:row.competence}));
+  if(clean.some(row=>!row.declaration_code||!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.competence))){showError('Selecione o tipo de declaração e informe todas as competências no formato mês/ano.');return;}
+  const keys=clean.map(row=>row.declaration_code+'|'+row.competence);
+  if(new Set(keys).size!==keys.length){showError('Há declarações repetidas para a mesma competência. Remova as duplicidades.');return;}
+  setBusy(true);
+  const {data:calculation,error}=await supabase.rpc('save_proposal_composition',{
+   _proposal_id:current.id,_items:clean,_urgency_applied:urgency
+  });
+  setBusy(false);
+  if(error){showError('Falha ao salvar a composição: '+error.message);return;}
+  setSaved(true);setResult(calculation);notify('Composição salva com cálculo e trilha de auditoria.');await load();
+ }
+
+ async function downloadSource(){
+  if(!documentMeta?.storage_path||downloadBusy)return;
+  setDownloadBusy(true);
+  const {data:blob,error}=await supabase.storage.from(BUCKET).download(documentMeta.storage_path);
+  setDownloadBusy(false);
+  if(error){showError('Não foi possível baixar o PDF: '+error.message);return;}
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=file?.name||'documento-receita-federal.pdf';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+ }
+
+ function selectHistory(proposal){
+  setSelectedHistory(proposal.id);setCurrent(proposal);setResult(null);setSaved(false);setRows([]);
+  setExtraction(null);setDocumentMeta(null);
+  (async()=>{
+   const [{data:docs},{data:storedItems},{data:tableItems}]=await Promise.all([
+    supabase.from('proposal_documents').select('*').eq('org_id',org).eq('proposal_id',proposal.id).order('created_at',{ascending:false}).limit(1),
+    supabase.from('proposal_items').select('*').eq('org_id',org).eq('proposal_id',proposal.id),
+    supabase.from('pricing_items').select('*').eq('org_id',org).eq('pricing_table_id',proposal.pricing_table_id)
+   ]);
+   setDocumentMeta(docs?.[0]||null);setPriceItems(tableItems||[]);
+   if(storedItems?.length){setRows(storedItems.map(item=>({key:item.id,declaration_code:item.declaration_code,competence:item.competence})));setSaved(true);setResult({subtotal:proposal.subtotal,urgency_fee:proposal.urgency_fee,honorarios_total:proposal.honorarios_total,item_count:storedItems.length});}
+  })();
+ }
+
+ async function reextract(){
+  if(!documentMeta?.storage_path||busy)return;
+  setBusy(true);
+  const {data:blob,error}=await supabase.storage.from(BUCKET).download(documentMeta.storage_path);
+  if(error){setBusy(false);showError(error.message);return;}
+  const pdfFile=new File([blob],'documento.pdf',{type:'application/pdf'});
+  try{
+   const parsed=await extractPdf(pdfFile,priceItems);setExtraction(parsed);
+   const suggestions=[];
+   for(const declaration of parsed.declarations)for(const competence of (parsed.competences.length?parsed.competences:['']))suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+   setRows(suggestions);setSaved(false);setResult(null);
+   if(!parsed.text.trim())showError('Nenhum texto selecionável foi encontrado. Preencha manualmente ou aguarde o módulo OCR.');
+   else notify('Leitura refeita. Confira as sugestões.');
+  }catch(error){showError(error.message||'Falha na leitura do PDF.');}
+  finally{setBusy(false);}
+ }
+
+ const companyName=id=>companies.find(c=>c.id===id)?.razao_social||'Empresa não identificada';
+ return <div className="proposal-builder">
+  <div className="section-head"><div><span className="eyebrow">MÓDULO 1 · SIMULADOR DE PROPOSTA</span><h2>Compor proposta</h2><p>Envie o PDF, revise os dados extraídos e monte os honorários por competência.</p></div><button className="secondary" onClick={load}><RefreshCw size={15}/> Atualizar</button></div>
+  {!canWrite&&<div className="note"><LockKeyhole size={15}/> Seu perfil tem acesso somente à consulta. A composição de propostas exige perfil administrador ou analista.</div>}
+  {!activeTable&&<div className="panel"><div className="empty"><AlertTriangle size={30}/><strong>Não existe tabela de preços vigente</strong><span>Configure e ative uma tabela antes de iniciar uma proposta.</span><button className="primary" onClick={()=>setPage('proposal-pricing')}>Abrir precificação</button></div></div>}
+  {activeTable&&<section className="panel">
+   <div className="panel-title"><div><span className="eyebrow">TABELA VIGENTE · V{activeTable.version}</span><h3>{activeTable.name}</h3><p className="muted">{priceItems.length} tipos de declaração disponíveis · Urgência {money(activeTable.urgency_fee)}</p></div><span className="pricing-status active">Vigente</span></div>
+   {!companies.length?<div className="note">Cadastre uma empresa no módulo Empresas antes de iniciar a proposta.</div>:<form className="form proposal-start-form" onSubmit={createProposal}>
+    <label className="field">Empresa<select required value={companyId} onChange={e=>setCompanyId(e.target.value)}><option value="">Selecione a empresa...</option>{companies.map(c=><option key={c.id} value={c.id}>{c.razao_social} · {c.cnpj}</option>)}</select></label>
+    <label className="field">PDF da Receita Federal<input type="file" accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>PDF privado, até 10 MB. Arquivo mantido por até 7 dias conforme metadados de expiração.</small></label>
+    {file&&<div className="proposal-file-selected"><FileText size={18}/><span>{file.name}<small>{(file.size/1024/1024).toFixed(2)} MB</small></span><button type="button" onClick={()=>setFile(null)} aria-label="Remover arquivo">×</button></div>}
+    <div className="proposal-start-footer"><span>Honorários serão calculados com a tabela vigente. Multas oficiais permanecem separadas.</span><button className="primary" disabled={!canCreate}><FileUp size={16}/>{busy?'Processando PDF...':'Criar proposta e ler PDF'}</button></div>
+   </form>}
+  </section>}
+  {current&&<section className="panel proposal-review">
+   <div className="panel-title"><div><span className="eyebrow">PROPOSTA EM RASCUNHO</span><h3>{companyName(current.company_id)}</h3><p className="muted">Criada em {new Date(current.created_at).toLocaleString('pt-BR')} · {current.id.slice(0,8).toUpperCase()}</p></div><span className="pricing-status draft">{statusName[current.status]||'Rascunho'}</span></div>
+   {documentMeta&&<div className="proposal-file-selected"><FileText size={18}/><span>PDF da Receita Federal<small>{(Number(documentMeta.file_size_bytes||0)/1024/1024).toFixed(2)} MB · Expira em {new Date(documentMeta.expires_at).toLocaleDateString('pt-BR')}</small></span><button type="button" onClick={downloadSource} disabled={downloadBusy}><Download size={15}/></button></div>}
+   {extraction?<div className="extraction-panel"><div className="extraction-heading"><div><b>Leitura do PDF</b><small>{extraction.pages} páginas · {extraction.text.length.toLocaleString('pt-BR')} caracteres</small></div><span className="pricing-status draft">Conferência necessária</span></div><div className="extraction-facts"><div><small>CNPJ(s) identificado(s)</small><strong>{extraction.cnpjs.length?extraction.cnpjs.map(v=>v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')).join(', '):'Não identificado'}</strong></div><div><small>Competências sugeridas</small><strong>{extraction.competences.length?extraction.competences.map(monthLabel).join(', '):'Nenhuma encontrada'}</strong></div><div><small>Declarações correspondentes à tabela</small><strong>{extraction.declarations.length}</strong></div></div><details><summary>Visualizar texto extraído</summary><pre className="extracted-text">{extraction.text.slice(0,12000)}{extraction.text.length>12000?'\n\n[Texto truncado na visualização]':''}</pre></details></div>:documentMeta&&<div className="note"><AlertTriangle size={16}/> O arquivo foi armazenado, mas não há texto extraído nesta sessão. Tente refazer a leitura ou informe os dados manualmente.</div>}
+   {documentMeta&&<div className="inline-actions extraction-actions"><button className="secondary" onClick={reextract} disabled={busy}><RefreshCw size={15}/> Refazer leitura</button><span className="muted">A extração automática é sugestiva e exige conferência humana.</span></div>}
+   <div className="panel-title proposal-items-title"><div><h3>Declarações e competências</h3><p className="muted">Cada linha representa uma declaração em uma competência mensal.</p></div><button className="secondary" onClick={()=>addRow()} disabled={saved}><Plus size={15}/> Adicionar linha</button></div>
+   {rows.length?<div className="proposal-line-list">{rows.map(row=>{
+    const item=priceItems.find(p=>p.declaration_code===row.declaration_code);
+    return <div className="proposal-line" key={row.key}><label className="field">Declaração<select value={row.declaration_code} disabled={saved} onChange={e=>updateRow(row.key,'declaration_code',e.target.value)}><option value="">Selecione...</option>{priceItems.map(p=><option key={p.id} value={p.declaration_code}>{p.declaration_name}</option>)}</select></label><label className="field">Competência<input type="month" value={row.competence} disabled={saved} onChange={e=>updateRow(row.key,'competence',e.target.value)}/></label><div className="proposal-line-price"><small>Honorário</small><b>{money(item?.price_per_competence||0)}</b></div>{!saved&&<button className="icon-button" title="Remover linha" onClick={()=>removeRow(row.key)}><Trash2 size={16}/></button>}</div>
+   })}</div>:<div className="empty compact"><CalendarDays size={25}/><strong>Nenhuma linha sugerida</strong><span>Adicione manualmente as declarações e competências que precisam ser regularizadas.</span></div>}
+   <label className="proposal-urgency"><input type="checkbox" checked={urgency} disabled={saved} onChange={e=>setUrgency(e.target.checked)}/> Aplicar taxa fixa de urgência ({money(activeTable?.urgency_fee||current.urgency_fee||0)})</label>
+   <div className="proposal-total-preview"><div><small>Subtotal dos honorários</small><b>{money(totalPreview)}</b></div><div><small>Taxa de urgência</small><b>{money(urgency?(activeTable?.urgency_fee||current.urgency_fee||0):0)}</b></div><div><small>Total de honorários</small><strong>{money(totalPreview+(urgency?(activeTable?.urgency_fee||current.urgency_fee||0):0))}</strong></div></div>
+   {!saved?<div className="proposal-save-row"><p>Multas e encargos oficiais não foram calculados nesta etapa e não compõem o total de honorários.</p><button className="primary" onClick={saveComposition} disabled={busy||!rows.length}><Calculator size={16}/>{busy?'Salvando...':'Salvar composição e cálculo'}</button></div>:<div className="proposal-saved"><CheckCircle2 size={18}/><span>Composição salva e registrada no histórico de cálculo. Total: <b>{money(result?.honorarios_total)}</b></span></div>}
+   <p className="proposal-pricing-disclaimer">Valores sujeitos à conferência do contador responsável. A leitura automática não substitui a análise do documento original.</p>
+  </section>}
+  <section className="panel">
+   <div className="panel-title"><div><h3>Propostas recentes</h3><p className="muted">Últimos 30 registros deste escritório.</p></div><button className="icon-button" onClick={load} title="Atualizar"><RefreshCw size={16}/></button></div>
+   {proposals.length?<div className="table-scroll"><table><thead><tr><th>Empresa</th><th>Data</th><th>Status</th><th>Honorários</th><th></th></tr></thead><tbody>{proposals.map(p=><tr key={p.id}><td>{companyName(p.company_id)}</td><td>{new Date(p.created_at).toLocaleDateString('pt-BR')}</td><td>{statusName[p.status]||p.status}</td><td>{money(p.honorarios_total)}</td><td><button className="secondary" onClick={()=>selectHistory(p)}>Abrir</button></td></tr>)}</tbody></table></div>:<p className="muted">Nenhuma proposta criada.</p>}
+  </section>
+ </div>;
+}
