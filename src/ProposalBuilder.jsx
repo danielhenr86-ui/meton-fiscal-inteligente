@@ -11,6 +11,24 @@ const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOff
 const money=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const cnpjDigits=value=>String(value||'').replace(/\D/g,'');
+function isValidCnpj(value){
+ const digits=cnpjDigits(value);
+ if(!/^\d{14}$/.test(digits)||/^([0-9])\1{13}$/.test(digits))return false;
+ const calc=base=>{const weights=base.length===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2];const sum=[...base].reduce((total,n,i)=>total+Number(n)*weights[i],0);const rest=sum%11;return rest<2?0:11-rest;};
+ return calc(digits.slice(0,12))===Number(digits[12])&&calc(digits.slice(0,13))===Number(digits[13]);
+}
+function assertPdfCompanyMatch(parsed,company){
+ if(!parsed||!parsed.text?.trim())throw new Error('Não foi possível ler o texto do PDF. Importação bloqueada: não foi possível confirmar o CNPJ.');
+ const found=parsed.cnpjs||[];
+ if(found.length===0)throw new Error('Nenhum CNPJ foi identificado no PDF. Importação bloqueada; utilize um PDF legível que contenha o CNPJ da empresa.');
+ if(found.length>1)throw new Error('O PDF contém mais de um CNPJ ('+found.join(', ')+'). Importação bloqueada para evitar vinculação à empresa incorreta.');
+ const detected=found[0];
+ if(!isValidCnpj(detected))throw new Error('O CNPJ identificado no PDF é inválido. Importação bloqueada.');
+ const registered=cnpjDigits(company?.cnpj);
+ if(!registered||!isValidCnpj(registered))throw new Error('O CNPJ cadastrado para a empresa selecionada está ausente ou inválido. Corrija o cadastro antes de importar.');
+ if(detected!==registered)throw new Error('CNPJ divergente: o PDF contém '+detected+', mas a empresa selecionada está cadastrada com '+registered+'. Importação bloqueada.');
+ return detected;
+}
 const monthLabel=value=>{if(!value)return 'Selecione a competência';const [y,m]=value.split('-');return m+'/'+y};
 const statusName={draft:'Rascunho',review:'Em revisão',issued:'Emitida',accepted:'Aceita',rejected:'Rejeitada',cancelled:'Cancelada'};
 
@@ -115,52 +133,44 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){showError('Envie um arquivo PDF.');return;}
   if(file.size>MAX_BYTES){showError('O PDF excede o limite de 10 MB.');return;}
   if(file.size===0){showError('O arquivo está vazio.');return;}
-  setBusy(true);setCurrent(null);setUploadPending(false);setUrgency(false);setExtraction(null);setRows([]);setSaved(false);setResult(null);setDocumentMeta(null);
-  let parsed=null,parseError='';
-  try{parsed=await extractPdf(file,activePriceItems);}catch(error){parseError=error.message||'Não foi possível extrair o texto do PDF.';}
+  const selectedCompany=companies.find(company=>company.id===companyId);
+  if(!selectedCompany){showError('Selecione uma empresa válida antes de importar.');return;}
+  setBusy(true);
   try{
-   const detectedCnpj=parsed?.cnpjs?.[0];
-   const matchedCompany=detectedCnpj?companies.find(c=>cnpjDigits(c.cnpj)===detectedCnpj):null;
-   const finalCompanyId=matchedCompany?.id||companyId;
+   const parsed=await extractPdf(file,activePriceItems);
+   assertPdfCompanyMatch(parsed,selectedCompany);
+   setCurrent(null);setUploadPending(false);setUrgency(false);setExtraction(null);setRows([]);setSaved(false);setResult(null);setDocumentMeta(null);
    const {data:proposal,error:proposalError}=await supabase.from('proposals').insert({
-    org_id:org,company_id:finalCompanyId,pricing_table_id:activeTable.id,
+    org_id:org,company_id:selectedCompany.id,pricing_table_id:activeTable.id,
     urgency_applied:false,urgency_fee:0
    }).select('*').single();
    if(proposalError)throw proposalError;
-   setCurrent(proposal);setUploadPending(true);setSelectedTable(activeTable);setPriceItems(activePriceItems);setCompanyId(finalCompanyId);
+   setCurrent(proposal);setUploadPending(true);setSelectedTable(activeTable);setPriceItems(activePriceItems);
    const path=org+'/'+proposal.id+'/'+crypto.randomUUID()+'.pdf';
    const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,file,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});
    if(uploadError)throw new Error('O rascunho foi criado, mas o envio do PDF falhou: '+uploadError.message);
    const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
    const sha256=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
-   const extractionStatus=parsed&&parsed.text.trim().length>30?'needs_review':'failed';
    const {data:doc,error:docError}=await supabase.from('proposal_documents').insert({
     org_id:org,proposal_id:proposal.id,storage_path:path,file_sha256:sha256,
-    file_size_bytes:file.size,mime_type:'application/pdf',extraction_status:extractionStatus,
+    file_size_bytes:file.size,mime_type:'application/pdf',extraction_status:'needs_review',
     expires_at:new Date(Date.now()+7*24*60*60*1000).toISOString()
    }).select('*').single();
    if(docError){await supabase.storage.from(BUCKET).remove([path]);throw new Error('PDF enviado, mas não foi possível registrar seus metadados: '+docError.message);}
-   setDocumentMeta(doc);setUploadPending(false);
-   setExtraction(parsed?{...parsed,error:parseError}:null);
-   if(parsed){
-    const matched=parsed.declarations;
-    const suggestions=[];
-    for(const declaration of matched){
-     const periods=parsed.competences.length?parsed.competences:[''];
-     for(const competence of periods)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
-    }
-    setRows(suggestions);
-   }else setRows([]);
-   if(detectedCnpj&&!matchedCompany)showError('CNPJ extraído ('+detectedCnpj+') não corresponde a nenhuma empresa cadastrada. A proposta foi vinculada à empresa selecionada; confira o documento e o cadastro.');
-   else if(matchedCompany&&matchedCompany.id!==companyId)notify('CNPJ do PDF corresponde a '+matchedCompany.razao_social+'. A proposta foi vinculada a essa empresa.');
-   if(parseError)showError(parseError+' O arquivo foi armazenado e poderá ser revisado manualmente.');
-   else if(!parsed?.text.trim())showError('O PDF não contém texto selecionável. É possível preencher os dados manualmente; OCR ainda não está disponível.');
-   else notify('PDF enviado e texto extraído. Revise todas as sugestões antes de salvar a composição.');
+   setDocumentMeta(doc);setUploadPending(false);setExtraction(parsed);
+   const suggestions=[];
+   for(const declaration of parsed.declarations){
+    const periods=parsed.competences.length?parsed.competences:[''];
+    for(const competence of periods)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+   }
+   setRows(suggestions);
+   notify('CNPJ confirmado com a empresa selecionada. PDF enviado; revise todas as sugestões antes de salvar a composição.');
    await load();
-  }catch(error){showError(error.message||'Não foi possível criar a proposta.');await load();}
-  finally{setBusy(false);}
+  }catch(error){
+   showError(error.message||'Não foi possível criar a proposta.');
+   await load();
+  }finally{setBusy(false);}
  }
-
  async function retryUpload(){
   if(!current||!file||!uploadPending||busy)return;
   setBusy(true);
