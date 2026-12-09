@@ -3,6 +3,7 @@ import ProposalPrint from './ProposalPrint';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {supabase} from './supabase';
+import {createWorker} from 'tesseract.js';
 import {FileUp,FileText,Plus,Trash2,RefreshCw,CheckCircle2,AlertTriangle,Download,CalendarDays,Calculator,LockKeyhole} from 'lucide-react';
 const BUCKET='proposal-pdfs';
 pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker;
@@ -40,9 +41,37 @@ async function extractPdf(file,priceItems){
  for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
   const page=await pdf.getPage(pageNo);
   const content=await page.getTextContent();
-  pages.push(content.items.map(item=>item.str||'').join(' '));
+  pages.push({page,text:content.items.map(item=>item.str||'').join(' ')});
  }
- const text=pages.join('\n');
+ const ocrTargets=pages.filter(item=>item.text.trim().length<80);
+ let ocrText='';
+ if(ocrTargets.length){
+  if(ocrTargets.length>20)throw new Error('O PDF possui mais de 20 páginas que exigem OCR. Divida o documento em arquivos menores.');
+  let worker;
+  try{
+   worker=await createWorker('por');
+   for(const target of ocrTargets){
+    const viewport=target.page.getViewport({scale:1.7});
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(viewport.width);
+    canvas.height=Math.ceil(viewport.height);
+    const context=canvas.getContext('2d');
+    if(!context)throw new Error('Não foi possível preparar a página para OCR.');
+    await target.page.render({canvasContext:context,viewport}).promise;
+    const {data}=await worker.recognize(canvas);
+    target.ocrText=data.text||'';
+    ocrText+='\n'+target.ocrText;
+    canvas.width=0;
+    canvas.height=0;
+   }
+  }catch(error){
+   console.error('OCR local falhou:',error);
+   throw new Error('Não foi possível executar o OCR no navegador. Verifique a conexão e tente novamente ou informe os dados manualmente.');
+  }finally{
+   if(worker)await worker.terminate();
+  }
+ }
+ const text=pages.map(item=>[item.text,item.ocrText||''].filter(Boolean).join('\n')).join('\n');
  const normalized=normalize(text);
  const cnpjs=[...new Set((text.match(/\b[A-Z0-9]{2}[.\s]?[A-Z0-9]{3}[.\s]?[A-Z0-9]{3}[\/\s]?[A-Z0-9]{4}[-\s]?\d{2}\b/gi)||[]).map(normalizeCnpj).filter(v=>v.length===14))];
  const found=new Set();
@@ -72,7 +101,7 @@ async function extractPdf(file,priceItems){
   const terms=[item.declaration_name,item.declaration_code.replace(/_/g,' '),...(aliases[item.declaration_code]||[])].map(normalize).filter(v=>v.length>=3);
   return terms.some(term=>normalized.includes(term));
  });
- return {text,pages:pdf.numPages,cnpjs,competences:[...found].sort(),declarations};
+ return {text,ocrText,ocrUsed:ocrTargets.length>0,ocrPages:ocrTargets.length,pages:pdf.numPages,cnpjs,competences:[...found].sort(),declarations};
 }
 
 export default function ProposalBuilder({org,role,session,data,canWrite,notify,showError,setPage}){
@@ -143,6 +172,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    form.append('org_id',org);
    form.append('company_id',selectedCompany.id);
    form.append('pricing_table_id',activeTable.id);
+   if(parsed.ocrText)form.append('ocr_text',parsed.ocrText);
    const {data:result,error}=await supabase.functions.invoke('validate-and-upload-proposal-pdf',{body:form});
    if(error){
     let message=error.message||'Falha na validação do servidor.';
@@ -158,7 +188,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
     for(const competence of periods)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
    }
    setRows(suggestions);
-   notify('CNPJ validado no servidor e na interface. PDF enviado; revise todas as sugestões antes de salvar a composição.');
+   notify(parsed.ocrUsed?'CNPJ comparado no servidor com texto obtido por OCR local. Revise o documento original e todas as sugestões.':'CNPJ validado no servidor. PDF enviado; revise todas as sugestões antes de salvar a composição.');
    await load();
   }catch(error){
    showError(error.message||'Não foi possível criar a proposta.');
@@ -176,6 +206,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    form.append('org_id',org);
    form.append('company_id',current.company_id);
    form.append('proposal_id',current.id);
+   if(parsed.ocrText)form.append('ocr_text',parsed.ocrText);
    const {data:result,error}=await supabase.functions.invoke('validate-and-upload-proposal-pdf',{body:form});
    if(error){
     let message=error.message||'Falha na validação do servidor.';
@@ -187,7 +218,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    const suggestions=[];
    for(const declaration of parsed.declarations)for(const competence of (parsed.competences.length?parsed.competences:['']))suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
    setRows(suggestions);
-   notify('CNPJ validado no servidor e na interface. PDF enviado; revise as sugestões.');
+   notify(parsed.ocrUsed?'CNPJ comparado no servidor com texto obtido por OCR local. Revise o documento original e as sugestões.':'CNPJ validado no servidor. PDF enviado; revise as sugestões.');
   }catch(error){showError(error.message||'Não foi possível anexar o PDF ao rascunho.');}
   finally{setBusy(false);}
  }
@@ -267,7 +298,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    <div className="panel-title"><div><span className="eyebrow">PROPOSTA EM RASCUNHO</span><h3>{companyName(current.company_id)}</h3><p className="muted">Criada em {new Date(current.created_at).toLocaleString('pt-BR')} · {current.id.slice(0,8).toUpperCase()}</p></div><span className="pricing-status draft">{statusName[current.status]||'Rascunho'}</span></div>
    {uploadPending&&<div className="note"><AlertTriangle size={16}/> O rascunho existe, mas o PDF ainda não foi anexado. Tente novamente com o arquivo selecionado. <button className="secondary" onClick={retryUpload} disabled={busy}>{busy?'Enviando...':'Tentar enviar PDF novamente'}</button></div>}
    {documentMeta&&<div className="proposal-file-selected"><FileText size={18}/><span>PDF da Receita Federal<small>{(Number(documentMeta.file_size_bytes||0)/1024/1024).toFixed(2)} MB · Expira em {new Date(documentMeta.expires_at).toLocaleDateString('pt-BR')}</small></span><button type="button" onClick={downloadSource} disabled={downloadBusy}><Download size={15}/></button></div>}
-   {extraction?<div className="extraction-panel"><div className="extraction-heading"><div><b>Leitura do PDF</b><small>{extraction.pages} páginas · {extraction.text.length.toLocaleString('pt-BR')} caracteres</small></div><span className="pricing-status draft">Conferência necessária</span></div><div className="extraction-facts"><div><small>CNPJ(s) identificado(s)</small><strong>{extraction.cnpjs.length?extraction.cnpjs.map(v=>v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')).join(', '):'Não identificado'}</strong></div><div><small>Competências sugeridas</small><strong>{extraction.competences.length?extraction.competences.map(monthLabel).join(', '):'Nenhuma encontrada'}</strong></div><div><small>Declarações correspondentes à tabela</small><strong>{extraction.declarations.length}</strong></div></div><details><summary>Visualizar texto extraído</summary><pre className="extracted-text">{extraction.text.slice(0,12000)}{extraction.text.length>12000?'\n\n[Texto truncado na visualização]':''}</pre></details></div>:documentMeta&&<div className="note"><AlertTriangle size={16}/> O arquivo foi armazenado, mas não há texto extraído nesta sessão. Tente refazer a leitura ou informe os dados manualmente.</div>}
+   {extraction?<div className="extraction-panel"><div className="extraction-heading"><div><b>Leitura do PDF</b><small>{extraction.pages} páginas · {extraction.text.length.toLocaleString('pt-BR')} caracteres</small></div><span className="pricing-status draft">Conferência necessária</span></div><div className="extraction-facts"><div><small>CNPJ(s) identificado(s)</small><strong>{extraction.cnpjs.length?extraction.cnpjs.map(v=>v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')).join(', '):'Não identificado'}</strong></div><div><small>Competências sugeridas</small><strong>{extraction.competences.length?extraction.competences.map(monthLabel).join(', '):'Nenhuma encontrada'}</strong></div><div><small>Declarações correspondentes à tabela</small><strong>{extraction.declarations.length}</strong></div></div>{extraction.ocrUsed&&<div className="note">OCR executado localmente no navegador. O servidor comparou o CNPJ reconhecido com o cadastro, mas o OCR pode errar: confira o PDF original antes de salvar.</div>}<details><summary>Visualizar texto extraído</summary><pre className="extracted-text">{extraction.text.slice(0,12000)}{extraction.text.length>12000?'\n\n[Texto truncado na visualização]':''}</pre></details></div>:documentMeta&&<div className="note"><AlertTriangle size={16}/> O arquivo foi armazenado, mas não há texto extraído nesta sessão. Tente refazer a leitura ou informe os dados manualmente.</div>}
    {documentMeta&&<div className="inline-actions extraction-actions"><button className="secondary" onClick={reextract} disabled={busy}><RefreshCw size={15}/> Refazer leitura</button><span className="muted">A extração automática é sugestiva e exige conferência humana.</span></div>}
    <div className="panel-title proposal-items-title"><div><h3>Declarações e competências</h3><p className="muted">Cada linha representa uma declaração em uma competência mensal.</p></div><button className="secondary" onClick={()=>addRow()} disabled={saved||!editable}><Plus size={15}/> Adicionar linha</button></div>
    {rows.length?<div className="proposal-line-list">{rows.map(row=>{
