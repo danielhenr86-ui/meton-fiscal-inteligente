@@ -177,7 +177,11 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    form.append('company_id',current.company_id);
    form.append('proposal_id',current.id);
    const {data:result,error}=await supabase.functions.invoke('validate-and-upload-proposal-pdf',{body:form});
-   if(error)throw new Error(result?.error||error.message||'Falha na validação do servidor.');
+   if(error){
+    let message=error.message||'Falha na validação do servidor.';
+    try{const response=error.context;if(response&&typeof response.clone==='function'){const payload=await response.clone().json();if(payload?.error)message=payload.error;}}catch{}
+    throw new Error(message);
+   }
    if(!result?.document)throw new Error('O servidor não confirmou o documento.');
    setDocumentMeta(result.document);setUploadPending(false);setExtraction(parsed);
    const suggestions=[];
