@@ -18,6 +18,18 @@ A tela “Compor proposta” agora permite:
 
 A correspondência de CNPJ com empresa cadastrada é usada para sugerir/vincular a empresa. Se não houver correspondência, a proposta permanece vinculada à empresa selecionada e o usuário recebe um alerta.
 
+## Validação de CNPJ — atualização 2026-12-09
+
+O fluxo de criação de proposta foi alterado para executar a leitura do PDF e validar o CNPJ antes de inserir a proposta ou enviar bytes ao Storage.
+
+- Exige exatamente um CNPJ identificável no texto extraído.
+- Bloqueia PDF sem texto selecionável, sem CNPJ, com múltiplos CNPJs ou com CNPJ inválido.
+- Compara o CNPJ normalizado com o CNPJ da empresa explicitamente selecionada; não troca automaticamente a empresa.
+- Valida dígitos verificadores para CNPJ numérico e estrutura alfanumérica com dígitos verificadores.
+- A rotina de reenvio de upload repete a mesma validação antes de enviar o arquivo.
+
+**Limitação de segurança:** nesta entrega, a extração do CNPJ ocorre no navegador. A comparação é feita antes da criação da proposta e do upload no fluxo normal da aplicação, mas ainda não há validação independente do conteúdo binário do PDF no servidor nem política do Storage condicionada a uma confirmação server-side. Portanto, não declarar a proteção como inviolável contra chamadas diretas à API; a validação backend/Storage permanece pendente.
+
 ## Armazenamento e segurança
 
 Bucket criado: `proposal-pdfs`.
