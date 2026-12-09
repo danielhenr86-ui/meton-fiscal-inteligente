@@ -80,6 +80,8 @@ Deno.serve(async (req: Request) => {
     const companyId = String(form.get("company_id") || "");
     const pricingTableId = String(form.get("pricing_table_id") || "");
     const requestedProposalId = String(form.get("proposal_id") || "");
+    const ocrText = String(form.get("ocr_text") || "");
+    if (ocrText.length > 250_000) return json({ error: "O texto OCR excede o limite permitido. Divida o documento." }, 413);
     if (!(file instanceof File)) return json({ error: "Arquivo PDF obrigatório." }, 400);
     if (!orgId || !companyId) return json({ error: "Empresa e organização são obrigatórias." }, 400);
     if (file.size <= 0 || file.size > MAX_BYTES) return json({ error: "O PDF deve possuir até 10 MB e não pode estar vazio." }, 413);
@@ -94,8 +96,11 @@ Deno.serve(async (req: Request) => {
     if (companyError || !company) return json({ error: "Empresa não encontrada ou sem acesso." }, 403);
 
     const parsed = await readPdf(bytes);
-    if (!parsed.text.trim()) return json({ error: "PDF sem texto selecionável. Importação bloqueada; OCR ainda não está disponível." }, 422);
-    const cnpjs = extractCnpjs(parsed.text);
+    // OCR is produced locally in the user's browser; it is treated as untrusted
+    // text for matching only, never as proof of document authenticity.
+    const validationText = [parsed.text, ocrText].filter((value) => value.trim()).join("\n");
+    if (!validationText.trim()) return json({ error: "PDF sem texto selecionável e sem resultado de OCR. Importação bloqueada." }, 422);
+    const cnpjs = extractCnpjs(validationText);
     if (cnpjs.length === 0) return json({ error: "Nenhum CNPJ foi identificado no PDF. Importação bloqueada." }, 422);
     if (cnpjs.length > 1) return json({ error: "O PDF contém mais de um CNPJ. Importação bloqueada.", cnpjs }, 422);
     if (!validCnpj(cnpjs[0])) return json({ error: "O CNPJ identificado no PDF é inválido. Importação bloqueada." }, 422);
@@ -147,7 +152,7 @@ Deno.serve(async (req: Request) => {
     return json({
       proposal: proposalResult,
       document,
-      validation: { cnpj: cnpjs[0], pages: parsed.pages, textLength: parsed.text.length },
+      validation: { cnpj: cnpjs[0], pages: parsed.pages, textLength: validationText.length, ocr_used: Boolean(ocrText.trim()) },
     });
   } catch (error) {
     const cleanupFailures: string[] = [];
