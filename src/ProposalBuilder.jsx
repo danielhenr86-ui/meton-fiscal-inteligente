@@ -10,12 +10,12 @@ const MAX_BYTES=10*1024*1024;
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const money=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const cnpjDigits=value=>String(value||'').replace(/\D/g,'');
+const normalizeCnpj=value=>String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function isValidCnpj(value){
- const digits=cnpjDigits(value);
- if(!/^\d{14}$/.test(digits)||/^([0-9])\1{13}$/.test(digits))return false;
- const calc=base=>{const weights=base.length===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2];const sum=[...base].reduce((total,n,i)=>total+Number(n)*weights[i],0);const rest=sum%11;return rest<2?0:11-rest;};
- return calc(digits.slice(0,12))===Number(digits[12])&&calc(digits.slice(0,13))===Number(digits[13]);
+ const code=normalizeCnpj(value);
+ if(!/^[A-Z0-9]{12}\d{2}$/.test(code)||/^([A-Z0-9])\1{13}$/.test(code))return false;
+ const calc=base=>{const weights=base.length===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2];const sum=[...base].reduce((total,char,i)=>total+(char.charCodeAt(0)-48)*weights[i],0);const rest=sum%11;return rest<2?0:11-rest;};
+ return calc(code.slice(0,12))===Number(code[12])&&calc(code.slice(0,13))===Number(code[13]);
 }
 function assertPdfCompanyMatch(parsed,company){
  if(!parsed||!parsed.text?.trim())throw new Error('Não foi possível ler o texto do PDF. Importação bloqueada: não foi possível confirmar o CNPJ.');
@@ -24,7 +24,7 @@ function assertPdfCompanyMatch(parsed,company){
  if(found.length>1)throw new Error('O PDF contém mais de um CNPJ ('+found.join(', ')+'). Importação bloqueada para evitar vinculação à empresa incorreta.');
  const detected=found[0];
  if(!isValidCnpj(detected))throw new Error('O CNPJ identificado no PDF é inválido. Importação bloqueada.');
- const registered=cnpjDigits(company?.cnpj);
+ const registered=normalizeCnpj(company?.cnpj);
  if(!registered||!isValidCnpj(registered))throw new Error('O CNPJ cadastrado para a empresa selecionada está ausente ou inválido. Corrija o cadastro antes de importar.');
  if(detected!==registered)throw new Error('CNPJ divergente: o PDF contém '+detected+', mas a empresa selecionada está cadastrada com '+registered+'. Importação bloqueada.');
  return detected;
@@ -44,7 +44,7 @@ async function extractPdf(file,priceItems){
  }
  const text=pages.join('\n');
  const normalized=normalize(text);
- const cnpjs=[...new Set((text.match(/\b\d{2}[.\s]?\d{3}[.\s]?\d{3}[\/\s]?\d{4}[-\s]?\d{2}\b/g)||[]).map(cnpjDigits).filter(v=>v.length===14))];
+ const cnpjs=[...new Set((text.match(/\b[A-Z0-9]{2}[.\s]?[A-Z0-9]{3}[.\s]?[A-Z0-9]{3}[\/\s]?[A-Z0-9]{4}[-\s]?\d{2}\b/gi)||[]).map(normalizeCnpj).filter(v=>v.length===14))];
  const found=new Set();
  const periodRegex=/\b(0?[1-9]|1[0-2])\s*[\/.-]\s*((?:19|20)\d{2})\b|\b((?:19|20)\d{2})\s*[-/]\s*(0[1-9]|1[0-2])\b/g;
  let match;
