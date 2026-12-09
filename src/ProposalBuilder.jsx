@@ -96,7 +96,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const [downloadBusy,setDownloadBusy]=useState(false);
  const companies=useMemo(()=>data.companies.filter(c=>!c.is_demo&&c.status!=='inativa'),[data.companies]);
  const activeTable=tables[0]||null;
- const totalPreview=useMemo(()=>rows.reduce((sum,row)=>sum+Number(priceItems.find(p=>p.declaration_code===row.declaration_code)?.price_per_competence||0),0),[rows,priceItems]);
+ const totalPreview=useMemo(()=>rows.reduce((sum,row)=>sum+Number(row.unit_price??priceItems.find(p=>p.declaration_code===row.declaration_code)?.price_per_competence??0),0),[rows,priceItems]);
  const editable=Boolean(current&&['draft','review'].includes(current.status));
  const canCreate=canWrite&&Boolean(activeTable)&&activePriceItems.length>0&&!loadingPrices&&Boolean(companyId)&&Boolean(file)&&!busy&&!uploadPending;
 
@@ -123,7 +123,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   setRows(old=>[...old,{key:crypto.randomUUID(),declaration_code:code,competence}]);setSaved(false);setResult(null);
  }
  function updateRow(key,field,value){
-  setRows(old=>old.map(row=>row.key===key?{...row,[field]:value}:row));setSaved(false);setResult(null);
+  setRows(old=>old.map(row=>row.key===key?{...row,[field]:value,...(field==='declaration_code'?{unit_price:undefined,declaration_name:undefined}:{})}:row));setSaved(false);setResult(null);
  }
  function removeRow(key){setRows(old=>old.filter(row=>row.key!==key));setSaved(false);setResult(null);}
 
@@ -228,7 +228,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
     supabase.from('pricing_tables').select('*').eq('org_id',org).eq('id',proposal.pricing_table_id).maybeSingle()
    ]);
    setDocumentMeta(docs?.[0]||null);setPriceItems(tableItems||[]);setSelectedTable(tableRow||null);
-   if(storedItems?.length){setRows(storedItems.map(item=>({key:item.id,declaration_code:item.declaration_code,competence:item.competence})));setSaved(true);setResult({subtotal:proposal.subtotal,urgency_fee:proposal.urgency_fee,honorarios_total:proposal.honorarios_total,item_count:storedItems.length});}
+   if(storedItems?.length){setRows(storedItems.map(item=>({key:item.id,declaration_code:item.declaration_code,declaration_name:item.declaration_name,competence:item.competence,unit_price:Number(item.unit_price)})));setSaved(true);setResult({subtotal:proposal.subtotal,urgency_fee:proposal.urgency_fee,honorarios_total:proposal.honorarios_total,item_count:storedItems.length});}
   })();
  }
 
@@ -272,7 +272,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    <div className="panel-title proposal-items-title"><div><h3>Declarações e competências</h3><p className="muted">Cada linha representa uma declaração em uma competência mensal.</p></div><button className="secondary" onClick={()=>addRow()} disabled={saved||!editable}><Plus size={15}/> Adicionar linha</button></div>
    {rows.length?<div className="proposal-line-list">{rows.map(row=>{
     const item=priceItems.find(p=>p.declaration_code===row.declaration_code);
-    return <div className="proposal-line" key={row.key}><label className="field">Declaração<select value={row.declaration_code} disabled={saved||!editable} onChange={e=>updateRow(row.key,'declaration_code',e.target.value)}><option value="">Selecione...</option>{priceItems.map(p=><option key={p.id} value={p.declaration_code}>{p.declaration_name}</option>)}</select></label><label className="field">Competência<input type="month" value={row.competence} disabled={saved||!editable} onChange={e=>updateRow(row.key,'competence',e.target.value)}/></label><div className="proposal-line-price"><small>Honorário</small><b>{money(item?.price_per_competence||0)}</b></div>{!saved&&editable&&<button className="icon-button" title="Remover linha" onClick={()=>removeRow(row.key)}><Trash2 size={16}/></button>}</div>
+    return <div className="proposal-line" key={row.key}><label className="field">Declaração<select value={row.declaration_code} disabled={saved||!editable} onChange={e=>updateRow(row.key,'declaration_code',e.target.value)}><option value="">Selecione...</option>{priceItems.map(p=><option key={p.id} value={p.declaration_code}>{p.declaration_name}</option>)}</select></label><label className="field">Competência<input type="month" value={row.competence} disabled={saved||!editable} onChange={e=>updateRow(row.key,'competence',e.target.value)}/></label><div className="proposal-line-price"><small>Honorário</small><b>{money(row.unit_price??item?.price_per_competence??0)}</b></div>{!saved&&editable&&<button className="icon-button" title="Remover linha" onClick={()=>removeRow(row.key)}><Trash2 size={16}/></button>}</div>
    })}</div>:<div className="empty compact"><CalendarDays size={25}/><strong>Nenhuma linha sugerida</strong><span>Adicione manualmente as declarações e competências que precisam ser regularizadas.</span></div>}
    <label className="proposal-urgency"><input type="checkbox" checked={urgency} disabled={saved||!editable} onChange={e=>setUrgency(e.target.checked)}/> Aplicar taxa fixa de urgência ({money(selectedTable?.urgency_fee||current.urgency_fee||0)})</label>
    <div className="proposal-total-preview"><div><small>Subtotal dos honorários</small><b>{money(totalPreview)}</b></div><div><small>Taxa de urgência</small><b>{money(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0)}</b></div><div><small>Total de honorários</small><strong>{money(totalPreview+(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0))}</strong></div></div>
