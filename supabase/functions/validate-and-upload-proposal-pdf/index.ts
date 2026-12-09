@@ -150,20 +150,35 @@ Deno.serve(async (req: Request) => {
       validation: { cnpj: cnpjs[0], pages: parsed.pages, textLength: parsed.text.length },
     });
   } catch (error) {
-    if (storagePath) await adminCleanupStorage(storagePath).catch(() => {});
-    if (createdProposal && proposalId) await adminCleanupProposal(proposalId).catch(() => {});
+    const cleanupFailures: string[] = [];
+    if (storagePath) {
+      // Remove metadata first so a newly-created proposal can be deleted safely.
+      try { await adminCleanupDocument(storagePath); } catch { cleanupFailures.push("document_metadata"); }
+      try { await adminCleanupStorage(storagePath); } catch { cleanupFailures.push("storage_object"); }
+    }
+    if (createdProposal && proposalId) {
+      try { await adminCleanupProposal(proposalId); } catch { cleanupFailures.push("proposal"); }
+    }
     const message = error instanceof Error ? error.message : "UNKNOWN";
     console.error("validate-and-upload-proposal-pdf failed:", message);
+    if (cleanupFailures.length) console.error("validate-and-upload-proposal-pdf cleanup incomplete:", cleanupFailures.join(","));
     if (message === "PDF_PAGE_LIMIT") return json({ error: "O PDF possui mais de 200 páginas. Divida o documento." }, 422);
     return json({ error: "Não foi possível validar e armazenar o PDF. Nenhuma importação foi concluída." }, 500);
   }
 
+  async function adminCleanupDocument(path: string) {
+    const client = createClient(supabaseUrl!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error } = await client.from("proposal_documents").delete().eq("storage_path", path);
+    if (error) throw error;
+  }
   async function adminCleanupStorage(path: string) {
     const client = createClient(supabaseUrl!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
-    await client.storage.from(BUCKET).remove([path]);
+    const { error } = await client.storage.from(BUCKET).remove([path]);
+    if (error) throw error;
   }
   async function adminCleanupProposal(id: string) {
     const client = createClient(supabaseUrl!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
-    await client.from("proposals").delete().eq("id", id);
+    const { error } = await client.from("proposals").delete().eq("id", id);
+    if (error) throw error;
   }
 });
