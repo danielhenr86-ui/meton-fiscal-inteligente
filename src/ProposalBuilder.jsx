@@ -138,14 +138,17 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   setBusy(true);
   try{
    const parsed=await extractPdf(file,activePriceItems);
-   assertPdfCompanyMatch(parsed,selectedCompany);
    const form=new FormData();
    form.append('file',file);
    form.append('org_id',org);
    form.append('company_id',selectedCompany.id);
    form.append('pricing_table_id',activeTable.id);
    const {data:result,error}=await supabase.functions.invoke('validate-and-upload-proposal-pdf',{body:form});
-   if(error)throw new Error(result?.error||error.message||'Falha na validação do servidor.');
+   if(error){
+    let message=error.message||'Falha na validação do servidor.';
+    try{const response=error.context;if(response&&typeof response.clone==='function'){const payload=await response.clone().json();if(payload?.error)message=payload.error;}}catch{}
+    throw new Error(message);
+   }
    if(!result?.proposal||!result?.document)throw new Error('O servidor não confirmou a proposta e o documento.');
    setCurrent(result.proposal);setUploadPending(false);setUrgency(false);setExtraction(parsed);setRows([]);setSaved(false);setResult(null);
    setSelectedTable(activeTable);setPriceItems(activePriceItems);setDocumentMeta(result.document);
@@ -168,7 +171,6 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   try{
    const parsed=await extractPdf(file,priceItems);
    const company=companies.find(item=>item.id===current.company_id);
-   assertPdfCompanyMatch(parsed,company);
    const form=new FormData();
    form.append('file',file);
    form.append('org_id',org);
