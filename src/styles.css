@@ -285,6 +285,11 @@ html[data-theme=dark] .proposal-saved{background:#24392c;border-color:#42684e;co
  html,body{background:#fff!important;margin:0!important;padding:0!important}
  body *{visibility:hidden!important}
  .proposal-print-sheet,.proposal-print-sheet *{visibility:visible!important}
- .proposal-print-sheet{display:block!important;position:absolute!important;left:0!important;top:0!important;width:210mm!important;min-height:297mm!important;box-sizing:border-box!important;padding:18mm 17mm!important;margin:0!important;background:#fff!important;color:#1d2939!important;font-family:Arial,sans-serif!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
- .proposal-print-header,.proposal-print-meta,.proposal-print-section,.proposal-print-totals,.proposal-print-notice,.proposal-print-footer{break-inside:avoid}
+ .proposal-print-sheet{display:block!important;position:static!important;width:100%!important;min-height:0!important;box-sizing:border-box!important;padding:18mm 17mm!important;margin:0!important;overflow:visible!important;background:#fff!important;color:#1d2939!important;font-family:Arial,sans-serif!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .proposal-print-header,.proposal-print-meta,.proposal-print-totals,.proposal-print-notice,.proposal-print-footer{break-inside:avoid;page-break-inside:avoid}
+ .proposal-print-section{break-inside:auto;page-break-inside:auto}
+ .proposal-print-table{page-break-inside:auto}
+ .proposal-print-table thead{display:table-header-group}
+ .proposal-print-table tr{break-inside:avoid;page-break-inside:avoid}
+ .proposal-print-table th,.proposal-print-table td{break-inside:avoid}
 }
