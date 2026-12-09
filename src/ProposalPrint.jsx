@@ -8,7 +8,7 @@ export default function ProposalPrint({proposal,company,pricingTable,rows,priceI
  if(!proposal||!company||!result||!rows?.length)return null;
  const items=rows.map((row,index)=>{
   const price=priceItems.find(item=>item.declaration_code===row.declaration_code);
-  return {index:index+1,name:price?.declaration_name||row.declaration_code,competence:row.competence?row.competence.slice(5)+'/'+row.competence.slice(0,4):'Não informada',amount:Number(price?.price_per_competence||0)};
+  return {index:index+1,name:row.declaration_name||price?.declaration_name||row.declaration_code,competence:row.competence?row.competence.slice(5)+'/'+row.competence.slice(0,4):'Não informada',amount:Number(row.unit_price??price?.price_per_competence??0)};
  });
  const subtotal=Number(result.subtotal||0);
  const urgencyFee=Number(result.urgency_fee||0);
