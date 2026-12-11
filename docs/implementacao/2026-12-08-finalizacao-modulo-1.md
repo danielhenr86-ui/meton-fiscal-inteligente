@@ -51,3 +51,43 @@ PR: #1 (rascunho, não mesclada)
 - Nenhuma publicação em produção da aplicação Vercel foi feita.
 - O Supabase de produção recebeu somente a migração de endurecimento da RPC descrita acima.
 - Módulos 2, 3 e 4 não foram alterados.
+
+
+---
+
+## Atualização de revisão técnica — 11/12/2026
+
+Esta seção atualiza o estado das pendências acima; os registros históricos de 08/12 foram preservados.
+
+### Homologação e segurança
+
+- O staging evoluiu desde o baseline inicial e contém dados de validação. A revisão atual confirmou 22/22 chaves estrangeiras do schema público cobertas por índices adequados.
+- Bucket `proposal-pdfs`: privado, limite de 10 MiB e MIME permitido exclusivamente `application/pdf`.
+- Rotina de retenção: um único cron ativo, `expire-proposal-documents-daily`, às 03:15 UTC (00:15 em Brasília).
+- Foram aplicadas as migrações `20261211202033_tighten_anonymous_and_session_table_privileges`, `20261211202207_harden_postgres_default_anon_privileges` e `20261211202228_restrict_trigger_function_execution`.
+- Acesso direto de `anon` às tabelas do schema público foi revogado; acesso direto a `active_sessions` também foi revogado para `authenticated`. Registro e consulta de sessão continuam por RPC autenticada.
+- Privilégios padrão do role `postgres` no schema `public` não concedem novos privilégios de tabelas, sequências ou execução de funções a `anon`.
+- Funções usadas exclusivamente por triggers deixaram de ser executáveis como RPC por roles de aplicação. Teste transacional autenticado atualizou uma proposta e acionou os triggers com sucesso; a transação foi revertida.
+- Simulação SQL com claims de sessão válidos: sessão ativa, membro e permissão de escrita confirmados; 6 propostas e 6 documentos visíveis no contexto de teste. Com session_id inválido: sessão, membership e escrita negados; zero propostas/documentos visíveis. São simulações de claims no banco, não testes HTTP com JWT emitido pelo Supabase Auth.
+
+### Código e automação
+
+- Workflow GitHub Actions `.github/workflows/build.yml` adicionado para executar `npm install` e `npm run build` em Node 22.
+- A primeira execução falhou antes da instalação porque o repositório não possui lockfile e o workflow usava `npm ci`. O workflow foi corrigido para `npm install --no-audit --no-fund`; a execução posterior ainda precisa ser confirmada como concluída com sucesso.
+- Arquivo da migração do verificador Vault foi alinhado ao nome registrado no histórico remoto: `20261209233105_20261209234500_expose_service_role_retention_secret_verifier.sql`.
+
+### Pendências que continuam bloqueando aprovação final
+
+1. E2E HTTP com JWT real emitido pelo Supabase Auth, incluindo upload real de bytes e resposta da Edge Function.
+2. Teste controlado de falha no Storage, retentativa e recuperação da expiração. O fluxo foi revisado no código, mas não foi possível invocar a Edge Function pela ferramenta disponível nesta sessão.
+3. Isolamento entre duas organizações em ambiente separado. O staging atual mantém restrição de organização única; ela não foi removida para simular multi-tenancy.
+4. Auditoria completa de acessibilidade por navegação de teclado e leitor de tela.
+5. Proteção contra senhas vazadas segue desativada por limitação do plano Free; nenhuma contratação foi feita.
+
+### Governança atual
+
+- Branch `feat/modulo-1-proposal-foundation`: 95 commits à frente de `main`, zero atrás na última comparação.
+- PR #1 continua aberta em rascunho; sem merge.
+- As correções de privilégios e migrações desta atualização foram aplicadas somente no Supabase staging.
+- Nenhuma Edge Function, variável, migração ou dado de produção foi alterado nesta rodada.
+- Não declarar M1 tecnicamente aprovado até que os testes HTTP, Storage/retry e multi-tenant sejam executados e aprovados.
