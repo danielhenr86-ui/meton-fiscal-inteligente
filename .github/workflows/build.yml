@@ -26,6 +26,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check M1 smoke test syntax
+        run: node --check scripts/m1-e2e-upload.mjs
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run source checks and production build
