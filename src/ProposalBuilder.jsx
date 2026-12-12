@@ -331,7 +331,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   </section>}
   <section className="panel">
    <div className="panel-title"><div><h3>Propostas recentes</h3><p className="muted">Últimos 30 registros deste escritório.</p></div><button className="icon-button" onClick={load} title="Atualizar"><RefreshCw size={16}/></button></div>
-   {proposals.length?<div className="table-scroll"><table><thead><tr><th>Empresa</th><th>Data</th><th>Status</th><th>Honorários</th><th></th></tr></thead><tbody>{proposals.map(p=><tr key={p.id}><td>{companyName(p.company_id)}</td><td>{new Date(p.created_at).toLocaleDateString('pt-BR')}</td><td>{statusName[p.status]||p.status}</td><td>{money(p.honorarios_total)}</td><td><button className="secondary" onClick={()=>selectHistory(p)}>Abrir</button></td></tr>)}</tbody></table></div>:<p className="muted">Nenhuma proposta criada.</p>}
+   {proposals.length?<div className="table-scroll"><table><thead><tr><th>Empresa</th><th>Data</th><th>Validade</th><th>Status</th><th>Honorários</th><th></th></tr></thead><tbody>{proposals.map(p=><tr key={p.id}><td>{companyName(p.company_id)}</td><td>{new Date(p.created_at).toLocaleDateString('pt-BR')}</td><td>{p.expires_on?new Date(p.expires_on+'T12:00:00').toLocaleDateString('pt-BR'):'—'}</td><td>{statusName[p.status]||p.status}</td><td>{money(p.honorarios_total)}</td><td><button className="secondary" onClick={()=>selectHistory(p)}>Abrir</button></td></tr>)}</tbody></table></div>:<p className="muted">Nenhuma proposta criada.</p>}
   </section>
  </div>;
 }
