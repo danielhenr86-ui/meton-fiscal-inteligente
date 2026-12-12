@@ -123,7 +123,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  const [saved,setSaved]=useState(false);
  const [result,setResult]=useState(null);
  const [downloadBusy,setDownloadBusy]=useState(false);
- const companies=useMemo(()=>data.companies.filter(c=>!c.is_demo&&c.status!=='inativa'),[data.companies]);
+ const companies=useMemo(()=>{const hasDemo=data.companies.some(c=>c.is_demo);return data.companies.filter(c=>c.status!=='inativa'&&(!c.is_demo||hasDemo));},[data.companies]);
  const activeTable=tables[0]||null;
  const totalPreview=useMemo(()=>rows.reduce((sum,row)=>sum+Number(row.unit_price??priceItems.find(p=>p.declaration_code===row.declaration_code)?.price_per_competence??0),0),[rows,priceItems]);
  const editable=Boolean(current&&['draft','review'].includes(current.status));
@@ -240,6 +240,21 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   setSaved(true);setResult(calculation);notify('Composição salva com cálculo e trilha de auditoria.');await load();
  }
 
+ function printProposal(){
+  if(!current)return;
+  const company=companies.find(c=>c.id===current.company_id);
+  if(!company){showError('Não foi possível identificar a empresa desta proposta.');return;}
+  const issued=current.created_at||new Date().toISOString();
+  const datePart=new Date(issued).toLocaleDateString('pt-BR').replace(/\//g,'-');
+  const safeName=String(company.razao_social||'Empresa').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9 -]/g,'').trim().replace(/\s+/g,' ');
+  const originalTitle=document.title;
+  document.title='Proposta '+safeName+' '+datePart;
+  const restore=()=>{document.title=originalTitle;window.removeEventListener('afterprint',restore);};
+  window.addEventListener('afterprint',restore,{once:true});
+  window.print();
+  setTimeout(restore,60000);
+ }
+
  async function downloadSource(){
   if(!documentMeta?.storage_path||downloadBusy)return;
   setDownloadBusy(true);
@@ -297,7 +312,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    </form>}
   </section>}
   {current&&<section className="panel proposal-review">
-   <div className="panel-title"><div><span className="eyebrow">PROPOSTA EM RASCUNHO</span><h3>{companyName(current.company_id)}</h3><p className="muted">Criada em {new Date(current.created_at).toLocaleString('pt-BR')} · {current.id.slice(0,8).toUpperCase()}</p></div><span className="pricing-status draft">{statusName[current.status]||'Rascunho'}</span></div>
+   <div className="panel-title"><div><span className="eyebrow">PROPOSTA EM RASCUNHO</span><h3>{companyName(current.company_id)}</h3><p className="muted">Emitida em {new Date(current.created_at).toLocaleDateString('pt-BR')} · Válida até {current.expires_on?new Date(current.expires_on+'T12:00:00').toLocaleDateString('pt-BR'):'—'} · {current.id.slice(0,8).toUpperCase()}</p></div><span className="pricing-status draft">{statusName[current.status]||'Rascunho'}</span></div>
    {uploadPending&&<div className="note"><AlertTriangle size={16}/> O rascunho existe, mas o PDF ainda não foi anexado. Tente novamente com o arquivo selecionado. <button className="secondary" onClick={retryUpload} disabled={busy}>{busy?'Enviando...':'Tentar enviar PDF novamente'}</button></div>}
    {documentMeta&&<div className="proposal-file-selected"><FileText size={18}/><span>PDF da Receita Federal<small>{(Number(documentMeta.file_size_bytes||0)/1024/1024).toFixed(2)} MB · {documentMeta.extraction_status==='expired'?'Arquivo removido após o prazo de retenção':'Expira em '+new Date(documentMeta.expires_at).toLocaleDateString('pt-BR')}</small></span>{documentMeta.extraction_status!=='expired'&&<button type="button" onClick={downloadSource} disabled={downloadBusy}><Download size={15}/></button>}</div>}{documentMeta?.extraction_status==='expired'&&<div className="note"><AlertTriangle size={16}/> O PDF original foi removido automaticamente após sete dias; o registro de auditoria foi preservado. Para reprocessar esta proposta, selecione novamente o documento original.<label className="field">Selecionar novo PDF<input type="file" accept="application/pdf,.pdf" onChange={e=>{setFile(e.target.files?.[0]||null);setUploadPending(Boolean(e.target.files?.[0]));}}/></label></div>}
    {extraction?<div className="extraction-panel"><div className="extraction-heading"><div><b>Leitura do PDF</b><small>{extraction.pages} páginas · {extraction.text.length.toLocaleString('pt-BR')} caracteres</small></div><span className="pricing-status draft">Conferência necessária</span></div><div className="extraction-facts"><div><small>CNPJ(s) identificado(s)</small><strong>{extraction.cnpjs.length?extraction.cnpjs.map(v=>v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')).join(', '):'Não identificado'}</strong></div><div><small>Competências sugeridas</small><strong>{extraction.competences.length?extraction.competences.map(monthLabel).join(', '):'Nenhuma encontrada'}</strong></div><div><small>Declarações correspondentes à tabela</small><strong>{extraction.declarations.length}</strong></div></div>{extraction.ocrUsed&&<div className="note">OCR executado localmente no navegador; o documento não é enviado a um serviço externo de OCR. O servidor compara o CNPJ reconhecido com o cadastro, mas o resultado pode conter erros: confira o PDF original antes de salvar.</div>}<details><summary>Visualizar texto extraído</summary><pre className="extracted-text">{extraction.text.slice(0,12000)}{extraction.text.length>12000?'\n\n[Texto truncado na visualização]':''}</pre></details></div>:documentMeta&&documentMeta.extraction_status!=='expired'&&<div className="note"><AlertTriangle size={16}/> O arquivo foi armazenado, mas não há texto extraído nesta sessão. Tente refazer a leitura ou informe os dados manualmente.</div>}
@@ -309,7 +324,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    })}</div>:<div className="empty compact"><CalendarDays size={25}/><strong>Nenhuma linha sugerida</strong><span>Adicione manualmente as declarações e competências que precisam ser regularizadas.</span></div>}
    <label className="proposal-urgency"><input type="checkbox" checked={urgency} disabled={saved||!editable} onChange={e=>setUrgency(e.target.checked)}/> Aplicar taxa fixa de urgência ({money(selectedTable?.urgency_fee||current.urgency_fee||0)})</label>
    <div className="proposal-total-preview"><div><small>Subtotal dos honorários</small><b>{money(totalPreview)}</b></div><div><small>Taxa de urgência</small><b>{money(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0)}</b></div><div><small>Total de honorários</small><strong>{money(totalPreview+(urgency?(selectedTable?.urgency_fee||current.urgency_fee||0):0))}</strong></div></div>
-   {!saved&&editable?<div className="proposal-save-row"><p>Multas e encargos oficiais não foram calculados nesta etapa e não compõem o total de honorários.</p><button className="primary" onClick={saveComposition} disabled={busy||!editable||!rows.length}><Calculator size={16}/>{busy?'Salvando...':'Salvar composição e cálculo'}</button></div>:saved?<div className="proposal-saved"><CheckCircle2 size={18}/><span>Composição salva e registrada no histórico de cálculo. Total: <b>{money(result?.honorarios_total)}</b></span>{editable&&<button className="secondary" onClick={()=>{setSaved(false);setResult(null)}}>Editar composição</button>}<button className="secondary" onClick={()=>window.print()}><Download size={15}/> Imprimir / salvar PDF</button></div>:null}
+   {!saved&&editable?<div className="proposal-save-row"><p>Multas e encargos oficiais não foram calculados nesta etapa e não compõem o total de honorários.</p><button className="primary" onClick={saveComposition} disabled={busy||!editable||!rows.length}><Calculator size={16}/>{busy?'Salvando...':'Salvar composição e cálculo'}</button></div>:saved?<div className="proposal-saved"><CheckCircle2 size={18}/><span>Composição salva e registrada no histórico de cálculo. Total: <b>{money(result?.honorarios_total)}</b></span>{editable&&<button className="secondary" onClick={()=>{setSaved(false);setResult(null)}}>Editar composição</button>}<button className="secondary" onClick={printProposal}><Download size={15}/> Salvar proposta em PDF</button></div>:null}
    {!editable&&<p className="note">Esta proposta não está em rascunho ou revisão e não pode ser alterada.</p>}
    <p className="proposal-pricing-disclaimer">Valores sujeitos à conferência do contador responsável. A leitura automática não substitui a análise do documento original.</p>
    {saved&&result&&<ProposalPrint proposal={current} company={companies.find(c=>c.id===current.company_id)} pricingTable={selectedTable} rows={rows} priceItems={priceItems} result={result} urgency={urgency}/>}
