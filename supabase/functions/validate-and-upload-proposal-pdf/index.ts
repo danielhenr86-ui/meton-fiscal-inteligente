@@ -130,13 +130,12 @@ Deno.serve(async (req: Request) => {
     }
 
     storagePath = orgId + "/" + proposalId + "/" + crypto.randomUUID() + ".pdf";
-    const { error: uploadError } = await admin.storage.from(BUCKET).upload(storagePath, bytes, {
-      contentType: "application/pdf", upsert: false, cacheControl: "3600",
-    });
-    if (uploadError) throw new Error("STORAGE_UPLOAD_FAILED");
-
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+    // Persist the retention metadata before uploading. If the request is
+    // interrupted after the upload, the retention job still has a durable
+    // record to retry deletion. A failed upload is compensated in the catch.
     const { data: document, error: documentError } = await admin.from("proposal_documents").insert({
       org_id: orgId, proposal_id: proposalId, storage_path: storagePath,
       file_sha256: sha256, file_size_bytes: bytes.byteLength, mime_type: "application/pdf",
@@ -144,6 +143,11 @@ Deno.serve(async (req: Request) => {
       uploaded_by: userId,
     }).select("*").single();
     if (documentError || !document) throw new Error("DOCUMENT_METADATA_FAILED");
+
+    const { error: uploadError } = await admin.storage.from(BUCKET).upload(storagePath, bytes, {
+      contentType: "application/pdf", upsert: false, cacheControl: "3600",
+    });
+    if (uploadError) throw new Error("STORAGE_UPLOAD_FAILED");
 
     const { data: proposalResult, error: proposalReadError } = await admin
       .from("proposals").select("*").eq("id", proposalId).single();
@@ -157,11 +161,19 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const cleanupFailures: string[] = [];
     if (storagePath) {
-      // Remove metadata first so a newly-created proposal can be deleted safely.
-      try { await adminCleanupDocument(storagePath); } catch { cleanupFailures.push("document_metadata"); }
-      try { await adminCleanupStorage(storagePath); } catch { cleanupFailures.push("storage_object"); }
+      // Remove the object first. If Storage is temporarily unavailable, keep
+      // the metadata row so the scheduled retention job can retry later.
+      try {
+        await adminCleanupStorage(storagePath);
+      } catch {
+        cleanupFailures.push("storage_object");
+      }
+      if (!cleanupFailures.includes("storage_object")) {
+        try { await adminCleanupDocument(storagePath); } catch { cleanupFailures.push("document_metadata"); }
+      }
     }
-    if (createdProposal && proposalId) {
+    // Never delete a new proposal while its document cleanup is incomplete.
+    if (createdProposal && proposalId && cleanupFailures.length === 0) {
       try { await adminCleanupProposal(proposalId); } catch { cleanupFailures.push("proposal"); }
     }
     const message = error instanceof Error ? error.message : "UNKNOWN";
