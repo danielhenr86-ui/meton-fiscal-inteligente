@@ -126,3 +126,15 @@ Esta seção atualiza o estado das pendências acima; os registros históricos d
 - Permanecem pendentes para aprovação técnica: lockfile versionado; HTTP E2E com JWT real; upload real de bytes; teste controlado de falha/retentativa de Storage; isolamento multi-tenant em ambiente separado; auditoria de acessibilidade.
 - A proteção Have I Been Pwned continua desativada no plano atual. Não foi contratado upgrade.
 - M1 não está aprovado. Não iniciar M2 nem fazer merge/deploy em produção antes de fechar os testes pendentes e obter autorização explícita.
+
+
+### Teste E2E assistido — preparação
+
+- Criado `scripts/m1-e2e-upload.mjs`, um smoke test Node 22 sem dependências externas. O script bloqueia qualquer URL que não seja o projeto staging `bnegklmctpyihapennsh`.
+- O script valida que uma chamada sem JWT recebe HTTP 401, autentica por senha usando credenciais fornecidas apenas no ambiente local, e envia um PDF real à Edge Function de staging.
+- Dados demonstrativos disponíveis no staging:
+  - Organização: `9a075a36-c237-4980-a6c8-1c6fdfa7d19d` (MetOn — Homologação).
+  - Empresa demo: `8cf706d5-a944-4040-8527-cec3432b9725`, CNPJ `12.345.678/0001-95`.
+  - Tabela de preços ativa: `5b026d55-78ec-447c-b562-e0f18e0145a7`.
+- PDF de teste gerado: `m1-staging-smoke-test.pdf`. O teste cria uma proposta e um documento no staging, sujeitos à retenção de sete dias. Não usar credenciais de produção e não compartilhar senhas ou tokens no chat.
+- Pré-requisito: o usuário de teste precisa ter membership autorizado na organização de homologação. Se não tiver, o teste deve parar; não contornar RLS nem atribuir permissões elevadas apenas para fazer o teste passar.
