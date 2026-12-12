@@ -293,3 +293,43 @@ html[data-theme=dark] .proposal-saved{background:#24392c;border-color:#42684e;co
  .proposal-print-table tr{break-inside:avoid;page-break-inside:avoid}
  .proposal-print-table th,.proposal-print-table td{break-inside:avoid}
 }
+
+/* Proposta comercial M1 — apresentação profissional */
+.proposal-print-sheet{display:none}
+.proposal-print-kind{display:grid;gap:5px;text-align:right;color:#006b3c}
+.proposal-print-kind strong{font-size:12px;letter-spacing:1.3px}
+.proposal-print-kind span{font-size:9px;color:#52605a;font-weight:500;letter-spacing:0}
+.proposal-print-title-row{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:12px;padding:14px 16px;background:#f3f7f4;border:1px solid #e1e9e3;border-radius:8px;margin-bottom:24px}
+.proposal-print-title-row>div{display:grid;gap:4px}
+.proposal-print-title-row small{font-size:8px;font-weight:800;letter-spacing:.8px;color:#6b7a70}
+.proposal-print-title-row b{font-size:12px;color:#1d2939}
+.proposal-print-title-row .proposal-print-validity{border-left:2px solid #00b050;padding-left:14px}
+.proposal-print-validity span{font-size:9px;color:#006b3c}
+.proposal-print-section h2,.proposal-print-acceptance h2{font-size:10px;letter-spacing:.7px;color:#006b3c;border-bottom:1px solid #dce5df;padding-bottom:7px;margin:0 0 10px}
+.proposal-print-company-name{font-size:12px!important;font-weight:800;margin:0 0 5px!important;color:#1d2939!important}
+.proposal-print-company-grid{display:flex;flex-wrap:wrap;gap:5px 22px}
+.proposal-print-company-grid p{font-size:9px;margin:0}
+.proposal-print-financial{display:flex;justify-content:flex-end;margin:16px 0 22px}
+.proposal-print-totals{width:min(100%,360px);display:grid;gap:8px}
+.proposal-print-totals>div{display:flex;justify-content:space-between;gap:16px;font-size:10px;color:#37443b}
+.proposal-print-totals .grand{border-top:2px solid #006b3c;padding-top:10px;color:#006b3c;font-size:11px;font-weight:800}
+.proposal-print-totals .grand strong{font-size:19px}
+.proposal-print-conditions ul{margin:0;padding-left:17px;display:grid;gap:6px}
+.proposal-print-conditions li{font-size:8.5px;line-height:1.55;color:#46564b}
+.proposal-print-acceptance{margin-top:22px;break-inside:avoid;page-break-inside:avoid}
+.proposal-print-acceptance>p{font-size:9px;color:#46564b}
+.proposal-print-signature-grid{display:grid;grid-template-columns:1.5fr 1fr .8fr;gap:14px;margin-top:24px}
+.proposal-print-signature-grid>div{border-top:1px solid #87968c;padding-top:5px;font-size:8px;color:#65746a}
+.proposal-print-signature-line{width:60%;margin-top:28px;border-top:1px solid #87968c;padding-top:5px;font-size:8px;color:#65746a}
+.proposal-print-footer{margin-top:26px}
+@media print{
+ body *{visibility:hidden!important}
+ .proposal-print-sheet,.proposal-print-sheet *{visibility:visible!important}
+ .proposal-print-sheet{display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:100%!important;min-height:0!important;box-sizing:border-box!important;padding:15mm 16mm!important;margin:0!important;overflow:visible!important;background:#fff!important;color:#1d2939!important;font-family:Arial,sans-serif!important;font-size:10px!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .proposal-print-header,.proposal-print-title-row,.proposal-print-totals,.proposal-print-conditions,.proposal-print-acceptance,.proposal-print-footer{break-inside:avoid;page-break-inside:avoid}
+ .proposal-print-section{break-inside:auto;page-break-inside:auto}
+ .proposal-print-table{width:100%;min-width:0;page-break-inside:auto}
+ .proposal-print-table thead{display:table-header-group}
+ .proposal-print-table tr{break-inside:avoid;page-break-inside:avoid}
+ .proposal-print-table th,.proposal-print-table td{break-inside:avoid;padding:8px 7px}
+}
