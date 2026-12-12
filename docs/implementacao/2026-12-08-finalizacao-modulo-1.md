@@ -91,3 +91,38 @@ Esta seção atualiza o estado das pendências acima; os registros históricos d
 - As correções de privilégios e migrações desta atualização foram aplicadas somente no Supabase staging.
 - Nenhuma Edge Function, variável, migração ou dado de produção foi alterado nesta rodada.
 - Não declarar M1 tecnicamente aprovado até que os testes HTTP, Storage/retry e multi-tenant sejam executados e aprovados.
+
+
+---
+
+## Atualização de revisão técnica — 12/12/2026
+
+### CI e reprodutibilidade
+
+- No commit `311dc713ce963dc6a3a7ed5bf789a1e9a4919941`, o workflow GitHub Actions executou com sucesso no evento `pull_request` (run 13). A execução de `push` concluiu as etapas de instalação e build com sucesso, restando apenas a finalização do job no momento da consulta.
+- O repositório ainda não contém `package-lock.json`. O CI usa `npm install`, portanto o build está verde, mas a instalação ainda não é totalmente reproduzível. Gerar e versionar o lockfile e então mudar o CI para `npm ci`.
+
+### Edge Function de upload — staging
+
+- Revisado o fluxo de compensação após falhas. A função agora grava os metadados de retenção antes do upload no Storage. Assim, uma interrupção após a gravação do objeto deixa registro durável para a rotina de retenção.
+- Na compensação, a função tenta remover primeiro o objeto do Storage. Só remove os metadados se a exclusão do objeto for concluída. Se a exclusão falhar, mantém os metadados e a proposta para permitir nova tentativa pela rotina agendada.
+- A proposta recém-criada só é removida quando a limpeza do documento foi concluída.
+- Alteração registrada no commit `311dc713ce963dc6a3a7ed5bf789a1e9a4919941` e implantada exclusivamente no Supabase staging. Edge Function `validate-and-upload-proposal-pdf`: versão 4, status ACTIVE, `verify_jwt=true`.
+- A versão implantada foi consultada após o deploy e seu conteúdo corresponde ao arquivo do branch. Ainda não houve invocação HTTP autenticada nem teste de upload real nesta sessão.
+
+### Estado atual do staging
+
+- Projeto `bnegklmctpyihapennsh`: ACTIVE_HEALTHY, PostgreSQL 17.12.
+- Histórico de migrações: 25 entradas, incluindo as três migrações de hardening de 11/12.
+- Advisor: verificações de segurança, performance e saúde concluídas.
+- Alertas atuais: proteção contra senhas vazadas desativada (warning; limitação do plano atual); `active_sessions` com RLS sem policy (intencional, acesso direto revogado); 13 índices sem uso observado (não remover em staging de baixo tráfego sem evidência).
+- Funções antigas: `purge-expired-proposal-pdfs` permanece como endpoint descontinuado (HTTP 410); a função de expiração atual é `expire-proposal-documents`. Não foi removida nenhuma função nesta rodada.
+
+### Governança e pendências
+
+- Branch `feat/modulo-1-proposal-foundation`: 98 commits à frente de `main`, zero atrás na última comparação.
+- PR #1 permanece aberta e em rascunho; sem revisões registradas e sem merge.
+- Nenhuma alteração foi feita no Supabase de produção ou no projeto Vercel de produção.
+- Permanecem pendentes para aprovação técnica: lockfile versionado; HTTP E2E com JWT real; upload real de bytes; teste controlado de falha/retentativa de Storage; isolamento multi-tenant em ambiente separado; auditoria de acessibilidade.
+- A proteção Have I Been Pwned continua desativada no plano atual. Não foi contratado upgrade.
+- M1 não está aprovado. Não iniciar M2 nem fazer merge/deploy em produção antes de fechar os testes pendentes e obter autorização explícita.
