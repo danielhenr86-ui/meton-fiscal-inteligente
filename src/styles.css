@@ -333,3 +333,61 @@ html[data-theme=dark] .proposal-saved{background:#24392c;border-color:#42684e;co
  .proposal-print-table tr{break-inside:avoid;page-break-inside:avoid}
  .proposal-print-table th,.proposal-print-table td{break-inside:avoid;padding:8px 7px}
 }
+
+
+/* Final print pagination fix: repeat the same page geometry on every A4 sheet. */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 15mm 16mm;
+  }
+
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .proposal-print-sheet {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .proposal-print-header,
+  .proposal-print-title-row,
+  .proposal-print-financial,
+  .proposal-print-totals,
+  .proposal-print-acceptance,
+  .proposal-print-footer {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .proposal-print-section {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .proposal-print-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    page-break-inside: auto !important;
+  }
+
+  .proposal-print-table thead {
+    display: table-header-group !important;
+  }
+
+  .proposal-print-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
