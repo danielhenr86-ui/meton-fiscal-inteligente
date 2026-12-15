@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "node scripts/check.mjs && vite build",
     "preview": "vite preview",
     "check": "node scripts/check.mjs"
   },
@@ -17,7 +17,8 @@
     "lucide-react": "0.575.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "pdfjs-dist": "4.10.38"
+    "pdfjs-dist": "4.10.38",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "5.2.0",
