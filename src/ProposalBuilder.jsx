@@ -75,11 +75,25 @@ async function extractPdf(file,priceItems){
  const normalized=normalize(text);
  const cnpjs=[...new Set((text.match(/\b[A-Z0-9]{2}[.\s]?[A-Z0-9]{3}[.\s]?[A-Z0-9]{3}[\/\s]?[A-Z0-9]{4}[-\s]?\d{2}\b/gi)||[]).map(normalizeCnpj).filter(v=>v.length===14))];
  const found=new Set();
- const periodRegex=/\b(0?[1-9]|1[0-2])\s*[\/.-]\s*((?:19|20)\d{2})\b|\b((?:19|20)\d{2})\s*[-/]\s*(0[1-9]|1[0-2])\b/g;
+ // Captura competências sem confundir datas completas (DD/MM/AAAA) com MM/AAAA.
+ const periodRegex=/(?<![\/\d])\b(0?[1-9]|1[0-2])\s*[\/.-]\s*((?:19|20)\d{2})\b|\b((?:19|20)\d{2})\s*[-/]\s*(0[1-9]|1[0-2])\b/g;
  let match;
  while((match=periodRegex.exec(text))!==null){
   const year=match[2]||match[3],month=String(match[1]||match[4]).padStart(2,'0');
   found.add(year+'-'+month);
+ }
+ // O relatório da Receita apresenta omissões de PGDAS-D como ano seguido de siglas dos meses.
+ const monthNumbers={JAN:'01',FEV:'02',MAR:'03',ABR:'04',MAI:'05',JUN:'06',JUL:'07',AGO:'08',SET:'09',OUT:'10',NOV:'11',DEZ:'12'};
+ const monthNames='JAN(?:EIRO)?|FEV(?:EREIRO)?|MAR(?:CO|ÇO)?|ABR(?:IL)?|MAI(?:O)?|JUN(?:HO)?|JUL(?:HO)?|AGO(?:STO)?|SET(?:EMBRO)?|OUT(?:UBRO)?|NOV(?:EMBRO)?|DEZ(?:EMBRO)?';
+ const omissionSection=text.match(/Omiss[aã]o\s+de\s+PGDAS[- ]?D([\s\S]*?)(?=Diagn[oó]stico|Pend[eê]ncia|$)/i);
+ const monthSource=omissionSection?.[1]||'';
+ const yearMatch=monthSource.match(/\b((?:19|20)\d{2})\b/);
+ if(yearMatch){
+  const monthPattern=new RegExp('\\b('+monthNames+')\\b','gi');
+  for(const monthMatch of monthSource.matchAll(monthPattern)){
+   const token=monthMatch[1].normalize('NFD').replace(/[\u0300-\u036f]/g,'').slice(0,3).toUpperCase();
+   if(monthNumbers[token])found.add(yearMatch[1]+'-'+monthNumbers[token]);
+  }
  }
  const aliases={
   dctfweb:['dctf web','declaracao de debitos e creditos tributarios federais web'],
@@ -183,9 +197,11 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    setCurrent(result.proposal);setUploadPending(false);setUrgency(false);setExtraction(parsed);setRows([]);setSaved(false);setResult(null);
    setSelectedTable(activeTable);setPriceItems(activePriceItems);setDocumentMeta(result.document);
    const suggestions=[];
-   for(const declaration of parsed.declarations){
-    const periods=parsed.competences.length?parsed.competences:[''];
-    for(const competence of periods)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+   // Não cruzar automaticamente várias declarações com todas as competências do PDF.
+   // Só sugerir linhas quando há uma única obrigação identificada sem ambiguidade.
+   if(parsed.declarations.length===1){
+    const declaration=parsed.declarations[0];
+    for(const competence of parsed.competences)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
    }
    setRows(suggestions);
    notify(parsed.ocrUsed?'CNPJ comparado no servidor com texto obtido por OCR local. Revise o documento original e todas as sugestões.':'CNPJ validado no servidor. PDF enviado; revise todas as sugestões antes de salvar a composição.');
@@ -218,7 +234,10 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    if(!result?.document)throw new Error('O servidor não confirmou o documento.');
    setDocumentMeta(result.document);setUploadPending(false);setExtraction(parsed);
    const suggestions=[];
-   for(const declaration of parsed.declarations)for(const competence of (parsed.competences.length?parsed.competences:['']))suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+   if(parsed.declarations.length===1){
+    const declaration=parsed.declarations[0];
+    for(const competence of parsed.competences)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+   }
    setRows(suggestions);
    notify(parsed.ocrUsed?'CNPJ comparado no servidor com texto obtido por OCR local. Revise o documento original e as sugestões.':'CNPJ validado no servidor. PDF enviado; revise as sugestões.');
   }catch(error){showError(error.message||'Não foi possível anexar o PDF ao rascunho.');}
@@ -289,7 +308,10 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
   try{
    const parsed=await extractPdf(pdfFile,priceItems);setExtraction(parsed);
    const suggestions=[];
-   for(const declaration of parsed.declarations)for(const competence of (parsed.competences.length?parsed.competences:['']))suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+   if(parsed.declarations.length===1){
+    const declaration=parsed.declarations[0];
+    for(const competence of parsed.competences)suggestions.push({key:crypto.randomUUID(),declaration_code:declaration.declaration_code,competence});
+   }
    setRows(suggestions);setSaved(false);setResult(null);
    if(!parsed.text.trim())showError('Nenhum texto selecionável foi encontrado. Preencha manualmente ou aguarde o módulo OCR.');
    else notify('Leitura refeita. Confira as sugestões.');
