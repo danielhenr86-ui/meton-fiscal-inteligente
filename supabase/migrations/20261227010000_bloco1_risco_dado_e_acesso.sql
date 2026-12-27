@@ -162,3 +162,66 @@ create policy legislative_news_editor_update on public.legislative_news
   for update to authenticated
   using (private.can_write(org_id))
   with check (private.can_write(org_id));
+
+-- ---------------------------------------------------------------------------
+-- 5. Reforços da revisão do Bloco 1
+-- ---------------------------------------------------------------------------
+-- Índices para os EXISTS das policies de storage acima.
+create index if not exists documents_storage_path_idx
+  on public.documents (storage_path) where storage_path is not null;
+create index if not exists certidoes_pdf_path_idx
+  on public.certidoes (pdf_path) where pdf_path is not null;
+create index if not exists team_chat_file_path_idx
+  on public.team_chat (file_path) where file_path is not null;
+
+-- proposal-pdfs: leitura só de arquivo referenciado e não expirado; upload e
+-- delete diretos pelo front deixam de existir (quem grava é a edge function).
+drop policy if exists "proposal pdf member read" on storage.objects;
+create policy "proposal pdf member read referenced" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'proposal-pdfs'
+    and array_length(storage.foldername(name), 1) = 2
+    and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and (select private.is_member(((storage.foldername(name))[1])::uuid))
+    and exists (
+      select 1 from public.proposal_documents pd
+      where pd.storage_path = name
+        and pd.org_id = ((storage.foldername(name))[1])::uuid
+        and pd.proposal_id = ((storage.foldername(name))[2])::uuid
+        and pd.extraction_status <> 'expired'
+    )
+  );
+drop policy if exists "proposal pdf editor upload" on storage.objects;
+drop policy if exists "proposal pdf editor delete draft" on storage.objects;
+
+-- Documento e log de cálculo de proposta também só pelos caminhos auditáveis
+-- (edge function e RPC security definer); insert direto forjaria a trilha.
+drop policy if exists proposal_documents_editor_insert on public.proposal_documents;
+revoke insert on table public.proposal_documents from authenticated;
+drop policy if exists proposal_calculation_logs_editor_insert on public.proposal_calculation_logs;
+revoke insert on table public.proposal_calculation_logs from authenticated;
+
+-- Legislação: sem update direto para ninguém (sync oficial é service_role;
+-- cadastro manual é insert-only). Insert manual restrito ao formato do front,
+-- para não forjar identidade de notícia/agenda oficial.
+revoke update on table public.legislative_news from authenticated;
+drop policy if exists legislative_news_editor_update on public.legislative_news;
+drop policy if exists "editores inserem" on public.legislative_news;
+create policy legislative_news_manual_insert on public.legislative_news
+  for insert to authenticated
+  with check (
+    private.can_write(org_id)
+    and source_id is null
+    and fonte_nome = 'Cadastro manual'
+    and tipo_registro = 'noticia'
+    and data_vencimento is null
+    and status = 'em_analise'
+    and is_demo = false
+  );
+
+-- PRÉ-VOO antes de aplicar (repo não reproduz produção — Bloco 2):
+-- conferir em produção os nomes reais em pg_policies (public e storage) e
+-- storage.buckets, em especial o bucket 'avatars', que não existe no repo e
+-- por isso NÃO é alterado aqui. Se algum nome divergir, ajustar esta migration.
