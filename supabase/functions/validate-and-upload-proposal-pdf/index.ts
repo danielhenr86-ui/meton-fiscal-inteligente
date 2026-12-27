@@ -84,6 +84,13 @@ Deno.serve(async (req: Request) => {
     if (ocrText.length > 250_000) return json({ error: "O texto OCR excede o limite permitido. Divida o documento." }, 413);
     if (!(file instanceof File)) return json({ error: "Arquivo PDF obrigatório." }, 400);
     if (!orgId || !companyId) return json({ error: "Empresa e organização são obrigatórias." }, 400);
+
+    // Bloco 1: só admin/analista aprovado (can_write) envia PDF de proposta.
+    // Antes, revisor somente leitura anexava PDF a proposta existente via service_role.
+    const { data: writer, error: writerError } = await admin
+      .from("memberships").select("id").eq("org_id", orgId).eq("user_id", userId)
+      .eq("approved", true).in("role", ["admin", "analista"]).maybeSingle();
+    if (writerError || !writer) return json({ error: "Seu perfil não pode enviar PDF de proposta neste escritório." }, 403);
     if (file.size <= 0 || file.size > MAX_BYTES) return json({ error: "O PDF deve possuir até 10 MB e não pode estar vazio." }, 413);
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) return json({ error: "Envie um arquivo PDF." }, 415);
 
@@ -96,10 +103,13 @@ Deno.serve(async (req: Request) => {
     if (companyError || !company) return json({ error: "Empresa não encontrada ou sem acesso." }, 403);
 
     const parsed = await readPdf(bytes);
-    // OCR is produced locally in the user's browser; it is treated as untrusted
-    // text for matching only, never as proof of document authenticity.
-    const validationText = [parsed.text, ocrText].filter((value) => value.trim()).join("\n");
-    if (!validationText.trim()) return json({ error: "PDF sem texto selecionável e sem resultado de OCR. Importação bloqueada." }, 422);
+    // Bloco 1: ocr_text vem do navegador do cliente e NÃO vale como prova de CNPJ.
+    // O campo continua aceito (compatibilidade), mas a conferência usa só o texto
+    // extraído pelo servidor. PDF escaneado sem texto selecionável é bloqueado com
+    // orientação clara, em vez de passar com texto forjável.
+    void ocrText;
+    const validationText = parsed.text;
+    if (!validationText.trim()) return json({ error: "PDF sem texto selecionável. Envie o PDF original com texto (não escaneado/foto) para conferir o CNPJ. Importação bloqueada." }, 422);
     const cnpjs = extractCnpjs(validationText);
     if (cnpjs.length === 0) return json({ error: "Nenhum CNPJ foi identificado no PDF. Importação bloqueada." }, 422);
     if (cnpjs.length > 1) return json({ error: "O PDF contém mais de um CNPJ. Importação bloqueada.", cnpjs }, 422);
@@ -120,9 +130,9 @@ Deno.serve(async (req: Request) => {
       const { data: table, error: tableError } = await userClient
         .from("pricing_tables").select("id").eq("id", pricingTableId).eq("org_id", orgId).eq("status", "active").single();
       if (tableError || !table) return json({ error: "Tabela de preços vigente não encontrada." }, 403);
-      const { data: proposal, error: proposalError } = await userClient.from("proposals").insert({
+      const { data: proposal, error: proposalError } = await admin.from("proposals").insert({
         org_id: orgId, company_id: companyId, pricing_table_id: pricingTableId,
-        urgency_applied: false, urgency_fee: 0,
+        created_by: userId, urgency_applied: false, urgency_fee: 0,
       }).select("*").single();
       if (proposalError || !proposal) throw new Error("PROPOSAL_CREATE_FAILED");
       proposalId = proposal.id;
@@ -156,7 +166,7 @@ Deno.serve(async (req: Request) => {
     return json({
       proposal: proposalResult,
       document,
-      validation: { cnpj: cnpjs[0], pages: parsed.pages, textLength: validationText.length, ocr_used: Boolean(ocrText.trim()) },
+      validation: { cnpj: cnpjs[0], pages: parsed.pages, textLength: validationText.length, ocr_used: false },
     });
   } catch (error) {
     const cleanupFailures: string[] = [];

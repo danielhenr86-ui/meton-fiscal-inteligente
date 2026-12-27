@@ -49,7 +49,7 @@ function Auth({onDone,theme,toggle}){
 }
 export default function App(){
  const [theme,SetTheme]=useState(()=>{try{return localStorage.getItem('meton-theme')==='dark'?'dark':'light'}catch{return 'light'}});const toggle=()=>SetTheme(t=>t==='dark'?'light':'dark');useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('meton-theme',theme)}catch{}},[theme]);
- const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread');
+ const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]);
  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>N(current=>current===notice?'':current),10000);return()=>clearTimeout(timer)},[notice]);
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>X(current=>current===error?'':current),10000);return()=>clearTimeout(timer)},[error]);
  useEffect(()=>{
@@ -68,18 +68,37 @@ export default function App(){
    if(ms?.length){const ids=ms.map(x=>x.org_id);const {data:organizations,error:e}=await supabase.from('organizations').select('id,nome').in('id',ids);if(!cancelled){if(e)X(e.message);Orgs(organizations||[]);Org(old=>ids.includes(old)?old:ids[0]);}}
   })();return()=>{cancelled=true};
  },[session?.user.id]);
+ async function fetchEntity(t){
+  // Bloco 1: paginação completa (antes .limit(1000) truncava a carteira em silêncio).
+  // Ordena por id para páginas estáveis; se a tabela não tiver id, repete sem ordenação.
+  // Teto de segurança por entidade: ao atingir, marca truncamento para aviso na tela.
+  const PAGE=1000,MAX=20000;
+  async function pages(ordered){
+   const rows=[];
+   for(let from=0;from<MAX;from+=PAGE){
+    let q=supabase.from(t).select('*').eq('org_id',org);
+    if(ordered)q=q.order('id',{ascending:true});
+    const{data,error}=await q.range(from,from+PAGE-1);
+    if(error)return{rows,error};
+    rows.push(...(data||[]));
+    if(!data||data.length<PAGE)return{rows,error:null,truncated:false};
+   }
+   let q=supabase.from(t).select('*').eq('org_id',org);
+   if(ordered)q=q.order('id',{ascending:true});
+   const{data:probe,error}=await q.range(MAX,MAX);
+   return{rows,error,truncated:!error&&!!(probe&&probe.length)};
+  }
+  let r=await pages(true);
+  if(r.error&&/id/.test(r.error.message||''))r=await pages(false);
+  return[t,r.rows,r.error,r.truncated];
+ }
  async function reload(){
   if(!session||!org)return;
   L(true);X('');
-  const activeEntities=entities;
-  const results=await Promise.all(activeEntities.map(async t=>{
-   try{
-    const{data,error}=await supabase.from(t).select('*').eq('org_id',org).limit(1000);
-    return [t,data||[],error];
-   }catch(error){return [t,[],error];}
-  }));
-  const next={...initialData};const failures=[];
-  for(const [t,rows,e]of results){next[t]=rows;if(e)failures.push(t+': '+(e.message||'erro'));}
+  const results=await Promise.all(entities.map(t=>fetchEntity(t).catch(error=>[t,[],error,false])));
+  const next={...initialData};const failures=[];const cut=[];
+  for(const [t,rows,e,wasCut]of results){next[t]=rows;if(e)failures.push(t+': '+(e.message||'erro'));if(wasCut)cut.push(t);}
+  TR(cut);
   const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
  }
  useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!session)return;const timer=setInterval(async()=>{const {data:valid,error}=await supabase.rpc('is_active_session');if(!error&&valid===false){await supabase.auth.signOut({scope:'local'});X('Sessão encerrada porque sua conta foi acessada em outro navegador ou dispositivo.');}},15000);return()=>clearInterval(timer)},[session?.user.id]);useEffect(()=>{if(!org||!session)return;const id=setInterval(()=>{if(!document.hidden)reload()},60000);return()=>clearInterval(id)},[org,session?.user.id]);
@@ -115,6 +134,7 @@ export default function App(){
   <main className="workspace-main">
    <header className="topbar"><button className="icon-button desktop-menu-toggle" title={sidebarCollapsed?'Expandir menu':'Recolher menu'} onClick={()=>SC(v=>{localStorage.setItem('meton-sidebar-collapsed',v?'0':'1');return !v})}><Menu size={18}/></button><button className="mobile-toggle" aria-label="Abrir navegação" onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><ThemeToggle theme={theme} toggle={toggle}/><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>Page("notifications")}><Bell size={18}/>{unread>0&&<small>{unread>99?"99+":unread}</small>}</button><button className="user-initial profile-shortcut" title="Meu perfil" onClick={()=>Page('profile')}>{(session.user.email||'U')[0].toUpperCase()}</button></div></header>
    {error&&<div className="alert error withclose" role="alert"><TriangleAlert size={17}/>{error}<button aria-label="Fechar erro" onClick={()=>X('')}>×</button></div>}
+   {truncated.length>0&&<div className="alert error" role="alert"><TriangleAlert size={17}/>Carga parcial: {truncated.join(', ')} passaram do teto de 20.000 registros por módulo. Painel, alertas e relatórios podem não mostrar tudo. Avise o administrador.</div>}
    {notice&&<div className="alert good withclose" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>N('')}>×</button></div>}
    {chatUnread>0&&page!=='chat'&&<div className="chat-notice" role="status"><button className="secondary" onClick={()=>Page('chat')}><MessageCircle size={17}/> {chatUnread===1?'Nova mensagem no chat':chatUnread+' novas mensagens'}</button></div>}
    {page==='chat'&&approved&&<div className="chat-notice"><button className="secondary" onClick={enableChatSound}><Bell size={16}/> {chatAudio?'Configurar notificações do chat':'Ativar notificações do chat'}</button></div>}
