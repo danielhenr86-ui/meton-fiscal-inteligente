@@ -1,4 +1,6 @@
 import DocumentCompliance from './DocumentCompliance';
+import ColetaDocumentos from './ColetaDocumentos';
+import ColetaPublica from './ColetaPublica';
 import TeamChat from './TeamChat';
 import ClientFees from './ClientFees';
 import ObligationEngine from './ObligationEngine';
@@ -14,12 +16,12 @@ import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBa
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,Reports,UserProfile} from './views';
 
 const nav=[
-['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['certificates','Certidões',FileBadge],['fees','Honorários e serviços',ClipboardCheck],['proposal-pricing','Precificação de propostas',ClipboardCheck],['proposals','Compor proposta',FileText],['tasks','Pendências e agenda',CalendarDays],['obligation-engine','Motor de obrigações',RefreshCw],['obligations','Obrigações',ClipboardCheck],['cnae-intelligence','Consulta CNAE',Search],['tax-comparator','Comparar regimes',Calculator],['audits','Auditoria',ShieldCheck],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['compliance','Compliance documental',ShieldCheck],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users],['profile','Meu perfil',Users]
+['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['coleta','Coleta de documentos',FolderClosed],['certificates','Certidões',FileBadge],['fees','Honorários e serviços',ClipboardCheck],['proposal-pricing','Precificação de propostas',ClipboardCheck],['proposals','Compor proposta',FileText],['tasks','Pendências e agenda',CalendarDays],['obligation-engine','Motor de obrigações',RefreshCw],['obligations','Obrigações',ClipboardCheck],['cnae-intelligence','Consulta CNAE',Search],['tax-comparator','Comparar regimes',Calculator],['audits','Auditoria',ShieldCheck],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['compliance','Compliance documental',ShieldCheck],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users],['profile','Meu perfil',Users]
 ];
-const navGroups=[['INÍCIO',['dashboard','notifications','chat']],['CLIENTES',['companies','certificates','fees']],['PROPOSTAS',['proposal-pricing','proposals']],['FISCAL E OPERAÇÃO',['tasks','obligation-engine','obligations','cnae-intelligence','tax-comparator','audits','news','documents','compliance','rules']],['GESTÃO',['academy','reports']],['ADMINISTRAÇÃO',['team','profile']]];
-const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','memberships','client_services','fee_charges','client_contact_agenda','financial_history','obligation_assessments','company_activity_events','company_partners'];
+const navGroups=[['INÍCIO',['dashboard','notifications','chat']],['CLIENTES',['companies','coleta','certificates','fees']],['PROPOSTAS',['proposal-pricing','proposals']],['FISCAL E OPERAÇÃO',['tasks','obligation-engine','obligations','cnae-intelligence','tax-comparator','audits','news','documents','compliance','rules']],['GESTÃO',['academy','reports']],['ADMINISTRAÇÃO',['team','profile']]];
+const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','memberships','client_services','fee_charges','client_contact_agenda','financial_history','obligation_assessments','company_activity_events','company_partners','contacts','document_requests','document_request_items','communication_log'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
-const sections={'tax-comparator':TaxRegimeComparator,'cnae-intelligence':CnaeIntelligence,'obligation-engine':ObligationEngine,compliance:DocumentCompliance,chat:TeamChat,fees:ClientFees,'proposal-pricing':ProposalPricing,proposals:ProposalBuilder,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team,profile:UserProfile};
+const sections={'tax-comparator':TaxRegimeComparator,'cnae-intelligence':CnaeIntelligence,'obligation-engine':ObligationEngine,compliance:DocumentCompliance,coleta:ColetaDocumentos,chat:TeamChat,fees:ClientFees,'proposal-pricing':ProposalPricing,proposals:ProposalBuilder,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team,profile:UserProfile};
 
 // Bloco 3 (bug 8): a trava de sessão única só encerra a sessão quando o
 // servidor confirma sessão inválida/substituída. Erro de rede, timeout ou
@@ -91,6 +93,11 @@ function PasswordReset({theme,toggle,ready,onDone,onCancel}){
  </div></main>;
 }
 export default function App(){
+ const coletaToken=(()=>{try{const m=/^\/coleta\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);return m?m[1]:null;}catch{return null;}})();
+ if(coletaToken)return <ColetaPublica token={coletaToken}/>;
+ return <InternalApp/>;
+}
+function InternalApp(){
  const [theme,SetTheme]=useState(()=>{try{return localStorage.getItem('meton-theme')==='dark'?'dark':'light'}catch{return 'light'}});const toggle=()=>SetTheme(t=>t==='dark'?'light':'dark');useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('meton-theme',theme)}catch{}},[theme]);
  const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]),[recovery,Recovery]=useState(()=>{try{return /[#&](type=recovery|error_code=otp_expired)(&|$)/.test(window.location.hash)}catch{return false}});const recoveryRef=useRef(recovery),claimPendingRef=useRef(false),sessionNoticeRef=useRef(false),reloadSeqRef=useRef(0);function setRecovery(value){recoveryRef.current=value;Recovery(value);}
  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>N(current=>current===notice?'':current),10000);return()=>clearTimeout(timer)},[notice]);
@@ -173,8 +180,8 @@ export default function App(){
   L(true);X('');
   const results=await Promise.all(entities.map(t=>fetchEntity(t).catch(error=>[t,[],error,false])));
   if(seq!==reloadSeqRef.current)return; // resposta de carga anterior (ex.: outro escritório)
-  const next={...initialData};const failures=[];const cut=[];
-  for(const [t,rows,e,wasCut]of results){next[t]=rows;if(e)failures.push(t+': '+(e.message||'erro'));if(wasCut)cut.push(t);}
+  const next={...initialData};const failures=[];const cut=[];const optionalEntities=['document_requests','document_request_items','communication_log'];const missingTables=[];
+  for(const [t,rows,e,wasCut]of results){next[t]=rows;if(e&&optionalEntities.includes(t)&&(e.code==='42P01'||e.code==='PGRST205'||/does not exist|Could not find the table/.test(e.message||'')))missingTables.push(t);else if(e)failures.push(t+': '+(e.message||'erro'));if(wasCut)cut.push(t);}next.__missingTables=missingTables;
   TR(cut);
   const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;if(seq!==reloadSeqRef.current)return;D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
  }

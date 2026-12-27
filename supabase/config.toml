@@ -23,3 +23,9 @@ verify_jwt = true
 
 [functions.expire-proposal-documents]
 verify_jwt = true
+
+# Bloco 5: link público de coleta. verify_jwt=false porque o cliente não tem
+# login; a autenticação é o token da solicitação (hash no banco, validade,
+# revogação e teto de uploads validados na função).
+[functions.coleta-documentos]
+verify_jwt = false

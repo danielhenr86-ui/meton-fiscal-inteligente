@@ -38,3 +38,14 @@ for(const token of ['computeDueDate','alertTier','nationalHolidays','bankNonBusi
 for(const code of ['DAS-MEI','PGDAS-D','DCTFWEB','EFD-REINF','ESOCIAL','FGTS-DIGITAL','EFD-CONTRIB','ECD','ECF','MUN-ISS']){if(!cat.includes("codigo: '"+code+"'")){console.error('Missing catalog obligation:',code);process.exit(1)}}
 if((cat.match(/fonte_oficial_url: 'https:\/\//g)||[]).length<20){console.error('Catalog rules must carry official sources');process.exit(1)}
 console.log('Bloco 4 fiscal calendar checks passed.');
+
+// Bloco 5: contatos, coleta com link público e log de envios.
+const coleta=readFileSync('src/ColetaDocumentos.jsx','utf8'),coletaPublica=readFileSync('src/ColetaPublica.jsx','utf8'),comunicacao=readFileSync('src/communication.js','utf8');
+for(const token of ['document_requests','document_request_items','communication_log','newCollectionToken','hashToken']){if(!coleta.includes(token)&&!comunicacao.includes(token)){console.error('Missing Bloco 5 piece:',token);process.exit(1)}}
+if(!coletaPublica.includes('/functions/v1/coleta-documentos')){console.error('Public collection page must call the edge function');process.exit(1)}
+if(coletaPublica.includes("from('documents')")||coletaPublica.includes("from('documentos')")){console.error('Public collection page must not touch tables/storage directly');process.exit(1)}
+if(!s.includes('coleta')){console.error('Missing public collection route in App.jsx');process.exit(1)}
+if(!supaConfig.includes('[functions.coleta-documentos]')){console.error('Missing coleta-documentos in supabase/config.toml');process.exit(1)}
+const migracao5=readFileSync('supabase/migrations/20261227050000_bloco5_contatos_coleta.sql','utf8');
+for(const token of ['document_requests','document_request_items','communication_log','token_hash']){if(!migracao5.includes(token)){console.error('Missing Bloco 5 migration piece:',token);process.exit(1)}}
+console.log('Bloco 5 contacts and document collection checks passed.');
