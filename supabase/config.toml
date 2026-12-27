@@ -40,3 +40,9 @@ verify_jwt = true
 # asaas-access-token conferido contra o secret ASAAS_WEBHOOK_TOKEN.
 [functions.billing-webhook]
 verify_jwt = false
+
+# Bloco 7: aceite simples da proposta pelo link público. verify_jwt=false
+# porque o cliente não tem login; a autenticação é o token do link (hash no
+# banco, validade curta, revogação e uso único validados na função).
+[functions.proposta-aceite]
+verify_jwt = false

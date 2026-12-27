@@ -7,7 +7,7 @@ const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOff
 const codeFor=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 const statusLabel={draft:'Rascunho',active:'Vigente',archived:'Arquivada'};
 
-export default function ProposalPricing({org,role,notify,showError}){
+export default function ProposalPricing({org,role,approved,notify,showError}){
  const [tables,setTables]=useState([]);
  const [items,setItems]=useState([]);
  const [selectedId,setSelectedId]=useState('');
@@ -15,7 +15,7 @@ export default function ProposalPricing({org,role,notify,showError}){
  const [saving,setSaving]=useState(false);
  const [editing,setEditing]=useState(null);
  const [metaOpen,setMetaOpen]=useState(false);
- const admin=role==='admin';
+ const admin=role==='admin'&&approved!==false;
  const selected=useMemo(()=>tables.find(t=>t.id===selectedId)||null,[tables,selectedId]);
  const selectedItems=useMemo(()=>items.filter(i=>i.pricing_table_id===selectedId).sort((a,b)=>a.declaration_name.localeCompare(b.declaration_name,'pt-BR')),[items,selectedId]);
  const canEdit=admin&&selected?.status==='draft';

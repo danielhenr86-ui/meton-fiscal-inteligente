@@ -60,3 +60,9 @@ export async function hashToken(token){
  return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 export function collectionLink(token){return window.location.origin+'/coleta/'+token;}
+
+// Bloco 7: mesmo token de 32 bytes/hash para o link público de aceite da
+// proposta (/aceite/<token>). Reutiliza newCollectionToken/hashToken acima;
+// o nome genérico evita duplicar a geração em outro módulo.
+export const newLinkToken = newCollectionToken;
+export function acceptanceLink(token){return window.location.origin+'/aceite/'+token;}

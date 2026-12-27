@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import ProposalPrint from './ProposalPrint';
+import ProposalCycle from './ProposalCycle';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {supabase} from './supabase';
@@ -132,7 +133,7 @@ async function extractPdf(file,priceItems){
  return {text,ocrText,ocrUsed:ocrTargets.length>0,ocrPages:ocrTargets.length,pages:pdf.numPages,cnpjs,competences:[...found].sort(),declarations};
 }
 
-export default function ProposalBuilder({org,role,session,data,canWrite,notify,showError,setPage}){
+export default function ProposalBuilder({org,role,session,data,canWrite,notify,showError,setPage,reload}){
  const [tables,setTables]=useState([]);
  const [selectedTable,setSelectedTable]=useState(null);
  const [priceItems,setPriceItems]=useState([]);
@@ -371,7 +372,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    </form>}
   </section>}
   {current&&<section className="panel proposal-review">
-   <div className="panel-title"><div><span className="eyebrow">PROPOSTA EM RASCUNHO</span><h3>{companyName(current.company_id)}</h3><p className="muted">Emitida em {new Date(current.created_at).toLocaleDateString('pt-BR')} · Válida até {current.expires_on?new Date(current.expires_on+'T12:00:00').toLocaleDateString('pt-BR'):'—'} · {current.id.slice(0,8).toUpperCase()}</p></div><span className="pricing-status draft">{statusName[current.status]||'Rascunho'}</span></div>
+   <div className="panel-title"><div><span className="eyebrow">PROPOSTA · {(statusName[current.status]||'Rascunho').toUpperCase()}</span><h3>{companyName(current.company_id)}</h3><p className="muted">{current.issued_at?'Emitida':'Criada'} em {new Date(current.issued_at||current.created_at).toLocaleDateString('pt-BR')} · Válida até {current.expires_on?new Date(current.expires_on+'T12:00:00').toLocaleDateString('pt-BR'):'—'} · {current.id.slice(0,8).toUpperCase()}</p></div><span className={'proposal-pill status-'+current.status}>{statusName[current.status]||'Rascunho'}</span></div>
    {uploadPending&&<div className="note"><AlertTriangle size={16}/> O rascunho existe, mas o PDF ainda não foi anexado. Tente novamente com o arquivo selecionado. <button className="secondary" onClick={retryUpload} disabled={busy||submitting}>{submitting?'Enviando PDF...':'Tentar enviar PDF novamente'}</button></div>}
    {documentMeta&&<div className="proposal-file-selected"><FileText size={18}/><span>PDF da Receita Federal<small>{(Number(documentMeta.file_size_bytes||0)/1024/1024).toFixed(2)} MB · {documentMeta.extraction_status==='expired'?'Arquivo removido após o prazo de retenção':'Expira em '+new Date(documentMeta.expires_at).toLocaleDateString('pt-BR')}</small></span>{documentMeta.extraction_status!=='expired'&&<button type="button" onClick={downloadSource} disabled={downloadBusy}><Download size={15}/></button>}</div>}{documentMeta?.extraction_status==='expired'&&<div className="note"><AlertTriangle size={16}/> O PDF original foi removido automaticamente após sete dias; o registro de auditoria foi preservado. Para reprocessar esta proposta, selecione novamente o documento original.<label className="field">Selecionar novo PDF<input type="file" accept="application/pdf,.pdf" onChange={e=>{const nextFile=e.target.files?.[0]||null;setFile(nextFile);setUploadPending(Boolean(nextFile));if(nextFile){setSaved(false);setResult(null);setExtractionStale(true);}}}/></label></div>}
    {extraction?<div className="extraction-panel"><div className="extraction-heading"><div><b>Leitura do PDF</b><small>{extraction.pages} páginas · {extraction.text.length.toLocaleString('pt-BR')} caracteres</small></div><span className="pricing-status draft">Conferência necessária</span></div><div className="extraction-facts"><div><small>CNPJ(s) identificado(s)</small><strong>{extraction.cnpjs.length?extraction.cnpjs.map(v=>v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')).join(', '):'Não identificado'}</strong></div><div><small>Competências sugeridas</small><strong>{extraction.competences.length?extraction.competences.map(monthLabel).join(', '):'Nenhuma encontrada'}</strong></div><div><small>Declarações correspondentes à tabela</small><strong>{extraction.declarations.length}</strong></div></div>{extraction.ocrUsed&&<div className="note">OCR executado localmente no navegador; o documento não é enviado a um serviço externo de OCR. O servidor compara o CNPJ reconhecido com o cadastro, mas o resultado pode conter erros: confira o PDF original antes de salvar.</div>}<details><summary>Visualizar texto extraído</summary><pre className="extracted-text">{extraction.text.slice(0,12000)}{extraction.text.length>12000?'\n\n[Texto truncado na visualização]':''}</pre></details></div>:documentMeta&&documentMeta.extraction_status!=='expired'&&<div className="note"><AlertTriangle size={16}/> O arquivo foi armazenado, mas não há texto extraído nesta sessão. Tente refazer a leitura ou informe os dados manualmente.</div>}
@@ -389,9 +390,9 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    <p className="proposal-pricing-disclaimer">Valores sujeitos à conferência do contador responsável. A leitura automática não substitui a análise do documento original.</p>
    {saved&&result&&!extractionStale&&<ProposalPrint proposal={current} company={allCompanies.find(c=>c.id===current.company_id)} pricingTable={selectedTable} rows={rows} priceItems={priceItems} result={result} urgency={urgency}/>}
   </section>}
-  <section className="panel">
-   <div className="panel-title"><div><h3>Propostas recentes</h3><p className="muted">Últimos 30 registros deste escritório.</p></div><button className="icon-button" onClick={load} title="Atualizar"><RefreshCw size={16}/></button></div>
-   {proposals.length?<div className="table-scroll"><table><thead><tr><th>Empresa</th><th>Data</th><th>Validade</th><th>Status</th><th>Honorários</th><th></th></tr></thead><tbody>{proposals.map(p=><tr key={p.id}><td>{companyName(p.company_id)}</td><td>{new Date(p.created_at).toLocaleDateString('pt-BR')}</td><td>{p.expires_on?new Date(p.expires_on+'T12:00:00').toLocaleDateString('pt-BR'):'—'}</td><td>{statusName[p.status]||p.status}</td><td>{money(p.honorarios_total)}</td><td><button className="secondary" onClick={()=>selectHistory(p)}>Abrir</button></td></tr>)}</tbody></table></div>:<p className="muted">Nenhuma proposta criada.</p>}
-  </section>
+  <ProposalCycle org={org} data={data} session={session} canWrite={canWrite}
+   notify={notify} showError={showError} setPage={setPage} reload={reload}
+   currentProposal={current} onSelectProposal={selectHistory}
+   signal={(current?.id||'')+':'+(current?.status||'')+':'+(current?.updated_at||'')+':'+proposals.length}/>
  </div>;
 }

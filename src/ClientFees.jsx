@@ -360,9 +360,9 @@ export default function ClientFees({ data, org, role, canWrite, reload, notify, 
           <p>Geração mensal, PIX copia-e-cola, régua de inadimplência e baixa.</p>
         </div>
       </div>
-      <div className="inline-actions">
+      <div className="coleta-tabs" role="tablist" aria-label="Seções de honorários">
         {sectionButtons.map(([key, label]) => (
-          <button key={key} className={section === key ? 'primary' : 'secondary'} onClick={() => setSection(key)}>{label}</button>
+          <button key={key} role="tab" aria-selected={section === key} className={section === key ? 'primary' : 'secondary'} onClick={() => setSection(key)}>{label}</button>
         ))}
       </div>
       {migrationMissing && (
@@ -456,10 +456,12 @@ export default function ClientFees({ data, org, role, canWrite, reload, notify, 
               )}
             </div>
             <div className="list-controls multi">
+              <span className="coleta-tabs fee-tabs" role="tablist" aria-label="Honorários ou serviços">
               {[['fee_charges', 'Honorários'], ['client_services', 'Serviços']].map(([k, l]) => (
-                <button key={k} className={tab === k ? 'primary' : 'secondary'}
+                <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'primary' : 'secondary'}
                   onClick={() => { setTab(k); setEdit(null); setSelectedCharges([]); }}>{l}</button>
               ))}
+              </span>
               <select value={company} onChange={(e) => setCompany(e.target.value)}>
                 <option value="">Todos os clientes</option>
                 {companies.map((c) => <option key={c.id} value={c.id}>{c.razao_social}</option>)}

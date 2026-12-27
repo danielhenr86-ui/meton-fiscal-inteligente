@@ -1,6 +1,7 @@
 import DocumentCompliance from './DocumentCompliance';
 import ColetaDocumentos from './ColetaDocumentos';
 import ColetaPublica from './ColetaPublica';
+import ProposalAcceptancePublic from './ProposalAcceptancePublic';
 import TeamChat from './TeamChat';
 import ClientFees from './ClientFees';
 import ObligationEngine from './ObligationEngine';
@@ -19,7 +20,7 @@ const nav=[
 ['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['coleta','Coleta de documentos',FolderClosed],['certificates','Certidões',FileBadge],['fees','Honorários e serviços',ClipboardCheck],['proposal-pricing','Precificação de propostas',ClipboardCheck],['proposals','Compor proposta',FileText],['tasks','Pendências e agenda',CalendarDays],['obligation-engine','Motor de obrigações',RefreshCw],['obligations','Obrigações',ClipboardCheck],['cnae-intelligence','Consulta CNAE',Search],['tax-comparator','Comparar regimes',Calculator],['audits','Auditoria',ShieldCheck],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['compliance','Compliance documental',ShieldCheck],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Relatórios',ClipboardCheck],['team','Equipe',Users],['profile','Meu perfil',Users]
 ];
 const navGroups=[['INÍCIO',['dashboard','notifications','chat']],['CLIENTES',['companies','coleta','certificates','fees']],['PROPOSTAS',['proposal-pricing','proposals']],['FISCAL E OPERAÇÃO',['tasks','obligation-engine','obligations','cnae-intelligence','tax-comparator','audits','news','documents','compliance','rules']],['GESTÃO',['academy','reports']],['ADMINISTRAÇÃO',['team','profile']]];
-const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','memberships','client_services','fee_charges','client_contact_agenda','financial_history','obligation_assessments','company_activity_events','company_partners','contacts','document_requests','document_request_items','communication_log','billing_settings'];
+const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','memberships','client_services','fee_charges','client_contact_agenda','financial_history','obligation_assessments','company_activity_events','company_partners','contacts','document_requests','document_request_items','communication_log','billing_settings','proposal_events','proposal_acceptance_links','onboarding_items'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
 const sections={'tax-comparator':TaxRegimeComparator,'cnae-intelligence':CnaeIntelligence,'obligation-engine':ObligationEngine,compliance:DocumentCompliance,coleta:ColetaDocumentos,chat:TeamChat,fees:ClientFees,'proposal-pricing':ProposalPricing,proposals:ProposalBuilder,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team,profile:UserProfile};
 
@@ -95,6 +96,8 @@ function PasswordReset({theme,toggle,ready,onDone,onCancel}){
 export default function App(){
  const coletaToken=(()=>{try{const m=/^\/coleta\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);return m?m[1]:null;}catch{return null;}})();
  if(coletaToken)return <ColetaPublica token={coletaToken}/>;
+ const aceiteToken=(()=>{try{const m=/^\/aceite\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);return m?m[1]:null;}catch{return null;}})();
+ if(aceiteToken)return <ProposalAcceptancePublic token={aceiteToken}/>;
  return <InternalApp/>;
 }
 function InternalApp(){
@@ -147,7 +150,7 @@ function InternalApp(){
    const{data:ms,error}=await supabase.from('memberships').select('id,org_id,role,approved').eq('user_id',session.user.id);
    if(cancelled)return;if(error){X('Falha ao carregar vínculo com escritório: '+error.message);return;}
    M(ms||[]);
-   if(ms?.length){const ids=ms.map(x=>x.org_id);const {data:organizations,error:e}=await supabase.from('organizations').select('id,nome').in('id',ids);if(!cancelled){if(e)X(e.message);Orgs(organizations||[]);Org(old=>ids.includes(old)?old:ids[0]);}}
+   if(ms?.length){const ids=ms.map(x=>x.org_id);const {data:organizations,error:e}=await supabase.from('organizations').select('id,nome').in('id',ids);if(!cancelled){if(e)X(e.message);Orgs((organizations||[]).map(o=>({...o,approved:ms.some(m=>m.org_id===o.id&&m.approved)})));Org(old=>ids.includes(old)&&ms.some(m=>m.org_id===old&&m.approved)?old:(ms.find(m=>m.approved)?.org_id||ids[0]));}}
   })();return()=>{cancelled=true};
  },[session?.user.id,recovery]);
  async function fetchEntity(t){
@@ -180,7 +183,7 @@ function InternalApp(){
   L(true);X('');
   const results=await Promise.all(entities.map(t=>fetchEntity(t).catch(error=>[t,[],error,false])));
   if(seq!==reloadSeqRef.current)return; // resposta de carga anterior (ex.: outro escritório)
-  const next={...initialData};const failures=[];const cut=[];const optionalEntities=['document_requests','document_request_items','communication_log','billing_settings'];const missingTables=[];
+  const next={...initialData};const failures=[];const cut=[];const optionalEntities=['document_requests','document_request_items','communication_log','billing_settings','proposal_events','proposal_acceptance_links','onboarding_items'];const missingTables=[];
   for(const [t,rows,e,wasCut]of results){next[t]=rows;if(e&&optionalEntities.includes(t)&&(e.code==='42P01'||e.code==='PGRST205'||/does not exist|Could not find the table/.test(e.message||'')))missingTables.push(t);else if(e)failures.push(t+': '+(e.message||'erro'));if(wasCut)cut.push(t);}next.__missingTables=missingTables;
   TR(cut);
   const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;if(seq!==reloadSeqRef.current)return;D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
@@ -214,12 +217,18 @@ function InternalApp(){
   D(initialData);TN([]);LN([]);DS('');Seen({});NT('unread');TR([]);X('');N('');Mobile(false);CN({scope:'',count:0});
   Org(nextOrg);
  }
- const role=memberships.find(m=>m.org_id===org)?.role||'analista';
- const canWrite=role==='admin'||role==='analista';
- const m1Enabled=org==='259227ed-aa52-472e-a30d-f76a35719e6d'&&role==='admin'&&approved;
- useEffect(()=>{if(!m1Enabled&&['proposal-pricing','proposals'].includes(page))Page('dashboard')},[m1Enabled,page]);
- const content={data,org,session,role,canWrite,m1Enabled,revision,loading,reload,notify:N,showError:X,page,setPage:Page};
- const View=!m1Enabled&&['proposal-pricing','proposals'].includes(page)?Dashboard:(sections[page]||Dashboard);
+ const membership=memberships.find(m=>m.org_id===org);
+ const role=membership?.role||'revisor';
+ // Bloco 7: gate do módulo de propostas sem organização fixa no código.
+ // Vale o vínculo do próprio escritório: membro aprovado consulta
+ // (revisor incluído, somente leitura); escrever exige admin ou analista
+ // aprovado, como diz o texto do módulo e como o banco já exige
+ // (private.can_write). Membro pendente não entra nem escreve.
+ const canWrite=approved&&(role==='admin'||role==='analista');
+ const proposalsEnabled=approved&&['admin','analista','revisor'].includes(role);
+ useEffect(()=>{if(!proposalsEnabled&&['proposal-pricing','proposals'].includes(page))Page('dashboard')},[proposalsEnabled,page]);
+ const content={data,org,session,role,approved,canWrite,proposalsEnabled,revision,loading,reload,notify:N,showError:X,page,setPage:Page};
+ const View=!proposalsEnabled&&['proposal-pricing','proposals'].includes(page)?Dashboard:(sections[page]||Dashboard);
  const now=dateISO(),pending=data.tasks.filter(x=>x.status!=='concluida'&&x.status!=='cancelada'),overdue=pending.filter(t=>t.vencimento&&daysUntil(t.vencimento)<0&&t.prazo_definitivo).length;
  // Alertas escalonados D-5/D-2/D-0 (Bloco 4): a faixa entra na chave, então
  // marcar como lido no D-5 não silencia o D-2 nem o D-0. Crítico (modal) só
@@ -240,8 +249,8 @@ function InternalApp(){
  return <div className={'shell meton-v2 '+(sidebarCollapsed?'sidebar-collapsed':'')}>
   <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
    <div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b><small>INTELIGENTE</small></span></div>
-   <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>switchOrg(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
-   <nav className="sidebar-nav">{navGroups.filter(([group])=>group!=='PROPOSTAS'||m1Enabled).map(([group,ids])=><details className="nav-group" key={group} open={ids.includes(page)}><summary>{group}</summary>{ids.map(id=>{const item=nav.find(x=>x[0]===id);if(!item)return null;const [key,label,Icon]=item;return <button key={key} className={'nav-link '+(page===key?'selected':'')} onClick={()=>{Page(key);Mobile(false)}}><Icon size={18}/><span>{label}</span>{key==='chat'&&chatUnread>0&&<small className="nav-counter">{chatUnread>99?'99+':chatUnread}</small>}{key==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{key==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>})}</details>)}</nav>
+   <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>switchOrg(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}{o.approved?'':' (aguardando aprovação)'}</option>)}</select></div>
+   <nav className="sidebar-nav">{navGroups.filter(([group])=>group!=='PROPOSTAS'||proposalsEnabled).map(([group,ids])=><details className="nav-group" key={group} open={ids.includes(page)}><summary>{group}</summary>{ids.map(id=>{const item=nav.find(x=>x[0]===id);if(!item)return null;const [key,label,Icon]=item;return <button key={key} className={'nav-link '+(page===key?'selected':'')} onClick={()=>{Page(key);Mobile(false)}}><Icon size={18}/><span>{label}</span>{key==='chat'&&chatUnread>0&&<small className="nav-counter">{chatUnread>99?'99+':chatUnread}</small>}{key==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{key==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>})}</details>)}</nav>
    <div className="sidebar-footer"><span className="role">{role.toUpperCase()}</span><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Encerrar sessão</button></div>
   </aside>
   {mobile&&<button className="menu-backdrop" aria-label="Fechar menu" onClick={()=>Mobile(false)}/>}

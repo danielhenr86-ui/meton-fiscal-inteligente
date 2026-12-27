@@ -61,3 +61,39 @@ const migracao6=readFileSync('supabase/migrations/20261227060000_bloco6_honorari
 for(const token of ['billing_settings','fee_charges_servico_competencia_idx','pago_em','dia_vencimento']){if(!migracao6.includes(token)){console.error('Missing Bloco 6 migration piece:',token);process.exit(1)}}
 for(const fn of['emitir-cobranca','billing-webhook']){if(!supaConfig.includes('[functions.'+fn+']')){console.error('Missing function in supabase/config.toml:',fn);process.exit(1)}}
 console.log('Bloco 6 billing checks passed.');
+
+// Bloco 7: ciclo comercial — status/follow-up/aceite/conversão por RPC,
+// gate de papel sem organização fixa e design system por tokens.
+const ciclo=readFileSync('src/ProposalCycle.jsx','utf8'),cicloLogica=readFileSync('src/proposalCycle.js','utf8'),
+  aceitePublico=readFileSync('src/ProposalAcceptancePublic.jsx','utf8');
+for(const token of ['transition_proposal_status','create_proposal_acceptance_link','revoke_proposal_acceptance_link','convert_proposal','proposal_events','onboarding_items']){
+  if(!ciclo.includes(token)){console.error('Missing Bloco 7 cycle piece:',token);process.exit(1)}
+}
+for(const token of ['PROPOSAL_TRANSITIONS','followUpPlan','conversionPlan','ONBOARDING_TEMPLATE','funnelCounts']){
+  if(!cicloLogica.includes(token)){console.error('Missing Bloco 7 logic piece:',token);process.exit(1)}
+}
+if(/259227ed-aa52-472e-a30d-f76a35719e6d/.test(s)){console.error('Hardcoded organization gate must be gone from App.jsx');process.exit(1)}
+if(!s.includes('proposalsEnabled')||!s.includes("canWrite=approved&&(role==='admin'||role==='analista')")){
+  console.error('Proposal gate must be role/approved based');process.exit(1)
+}
+if(!s.includes('aceite\\/')||!aceitePublico.includes('/functions/v1/proposta-aceite')){
+  console.error('Public acceptance route/function missing');process.exit(1)
+}
+if(aceitePublico.includes("from('proposals')")||aceitePublico.includes("from('proposal_acceptance_links')")){
+  console.error('Public acceptance page must not touch tables directly');process.exit(1)
+}
+if(!aceitePublico.includes('não é assinatura eletrônica qualificada')){
+  console.error('Acceptance page must state the simple-acceptance limit');process.exit(1)
+}
+const migracao7=readFileSync('supabase/migrations/20261227070000_bloco7_ciclo_comercial.sql','utf8');
+for(const token of ['proposal_events','proposal_acceptance_links','onboarding_items','transition_proposal_status','convert_proposal','token_hash','client_services_proposal_declaration_idx']){
+  if(!migracao7.includes(token)){console.error('Missing Bloco 7 migration piece:',token);process.exit(1)}
+}
+if(/grant\s+(insert|update|delete)[^;]*on table public\.proposals\s+to authenticated/i.test(migracao7)){
+  console.error('Bloco 7 must not reopen direct writes on proposals');process.exit(1)
+}
+if(!supaConfig.includes('[functions.proposta-aceite]')){console.error('Missing proposta-aceite in supabase/config.toml');process.exit(1)}
+for(const token of ['--ds-primary','--ds-surface','--ds-nav','[role=tablist]','.funnel-card','.followup-card',':focus-visible','prefers-reduced-motion']){
+  if(!c.includes(token)){console.error('Missing design system piece:',token);process.exit(1)}
+}
+console.log('Bloco 7 commercial cycle and design system checks passed.');
