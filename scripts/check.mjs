@@ -121,3 +121,41 @@ for(const token of ['.mgmt-bar','.mgmt-progress','.mgmt-check']){
   if(!c.includes(token)){console.error('Missing Bloco 8 style piece:',token);process.exit(1)}
 }
 console.log('Bloco 8 management panel and reform checks passed.');
+
+// Bloco 9: UX e acabamento — fila do dia, página da empresa com abas,
+// calendário de tarefas, URLs por tela, terminologia, acessibilidade,
+// Error Boundary, lazy loading, skeleton e módulos congelados.
+const fila=readFileSync('src/dayQueue.js','utf8'),filaUI=readFileSync('src/DayQueue.jsx','utf8'),
+  telas=readFileSync('src/views.jsx','utf8'),utils=readFileSync('src/utils.js','utf8'),
+  pacote=readFileSync('package.json','utf8');
+for(const token of ['buildDayQueue','calendarMonth','shiftISODate','filterDayQueue','aConfirmar','fee_charges','certidoes','document_requests']){
+  if(!fila.includes(token)){console.error('Missing Bloco 9 day queue piece:',token);process.exit(1)}
+}
+for(const token of ['FilaDoDia','TaskCalendar','QueueSkeleton','Agrupar por cliente','Prazo a confirmar']){
+  if(!filaUI.includes(token)){console.error('Missing Bloco 9 queue UI piece:',token);process.exit(1)}
+}
+for(const token of ['PAGE_SLUGS','parseRoute','popstate','pushState','document.title','ErrorBoundary','React.lazy','Suspense','FROZEN_PAGES','FrozenBanner','aria-current','aria-expanded','alertdialog','initialCompanyId','firstLoad']){
+  if(!s.includes(token)){console.error('Missing Bloco 9 App piece:',token);process.exit(1)}
+}
+for(const slug of ['painel','notificacoes','empresas','certidoes','honorarios','precificacao','propostas','pendencias','motor-obrigacoes','obrigacoes','cnae','comparar-regimes','auditoria','legislacao','documentos','compliance','regras-fiscais','academia','painel-gerencial','equipe','perfil']){
+  if(!s.includes("'"+slug+"'")){console.error('Missing Bloco 9 route slug:',slug);process.exit(1)}
+}
+for(const lazy of ['ProposalBuilder','TaxRegimeComparator','ManagementPanel','ColetaDocumentos','ClientFees']){
+  if(!s.includes("React.lazy(()=>import('./"+lazy+"'))")){console.error('Missing Bloco 9 lazy screen:',lazy);process.exit(1)}
+}
+for(const token of ['role="tablist"','role="tabpanel"','aria-selected','ArrowRight','initialCompanyId','TaskCalendar','FilaDoDia','metric-button','status-pop','Escape']){
+  if(!telas.includes(token)){console.error('Missing Bloco 9 views piece:',token);process.exit(1)}
+}
+for(const token of ['ativa','suspensa','inativa','rascunho','verificada','positiva_com_efeitos','negativa','vencida','paga','aberta','aguardando','parcial','recebida','statusLabel']){
+  if(!utils.includes(token)){console.error('Missing Bloco 9 terminology piece:',token);process.exit(1)}
+}
+for(const cru of ['<Badge status={x.status}>{x.status}</Badge>','<Badge status={t.prioridade}>{t.prioridade}</Badge>','<Badge status={x.situacao}>{x.situacao}</Badge>']){
+  if(telas.includes(cru)){console.error('Raw status display must be gone:',cru);process.exit(1)}
+}
+for(const token of ['.dq-item','.task-cal-cell','.skeleton-line','.nav-frozen','.frozen-banner','.status-pop','prefers-reduced-motion']){
+  if(!c.includes(token)){console.error('Missing Bloco 9 style piece:',token);process.exit(1)}
+}
+if(!pacote.includes('"test": "node scripts/test-bloco9.mjs"')||!existsSync('scripts/test-bloco9.mjs')){
+  console.error('Missing Bloco 9 automated tests wiring');process.exit(1)
+}
+console.log('Bloco 9 UX and finishing checks passed.');

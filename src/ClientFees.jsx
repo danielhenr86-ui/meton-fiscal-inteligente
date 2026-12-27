@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { logCommunication } from './communication';
+import { statusLabel } from './utils';
 import {
   competenciaAtual, competenciaLabel, planGeneration, pixPayload, pixTxid,
   lateAmount, dunningStage, parseStatement, matchStatement,
@@ -517,8 +518,10 @@ export default function ClientFees({ data, org, role, canWrite, reload, notify, 
                         </td>
                         <td>{tab === 'fee_charges' ? date(r.vencimento)
                           : `${r.periodicidade}${r.dia_vencimento ? ` · vence dia ${r.dia_vencimento}` : ''}`}</td>
-                        <td>{r.status === 'pendente' && r.vencimento < today ? 'Em atraso'
-                          : r.status || (r.ativo ? 'Ativo' : 'Inativo')}</td>
+                        <td><span key={r.status || String(r.ativo)} className={`pill status-pop ${r.status === 'pendente' && r.vencimento < today ? 'vencida' : String(r.status || (r.ativo ? 'ativo' : 'inativo'))}`}>
+                          {r.status === 'pendente' && r.vencimento < today ? 'Em atraso'
+                            : statusLabel(r.status || (r.ativo ? 'ativo' : 'inativo'))}
+                        </span></td>
                         <td>
                           <div className="inline-actions">
                             {canWrite && <button onClick={() => { setError(''); setEdit(r); }}>Editar</button>}

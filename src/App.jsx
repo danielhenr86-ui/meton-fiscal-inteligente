@@ -1,21 +1,23 @@
 import DocumentCompliance from './DocumentCompliance';
-import ColetaDocumentos from './ColetaDocumentos';
 import ColetaPublica from './ColetaPublica';
 import ProposalAcceptancePublic from './ProposalAcceptancePublic';
 import TeamChat from './TeamChat';
-import ClientFees from './ClientFees';
 import ObligationEngine from './ObligationEngine';
 import CnaeIntelligence from './CnaeIntelligence';
-import TaxRegimeComparator from './TaxRegimeComparator';
 import ProposalPricing from './ProposalPricing';
-import ProposalBuilder from './ProposalBuilder';
-import ManagementPanel from './ManagementPanel';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
 import {alertTier,TIER_LABEL} from './fiscalCalendar';
 import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle,Sun,Moon,Search,Calculator,FileText} from 'lucide-react';
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,UserProfile} from './views';
+// Bloco 9: telas pesadas sob demanda. ProposalBuilder importa pdfjs/tesseract,
+// entao o lazy nele e o maior ganho de carga inicial.
+const ColetaDocumentos=React.lazy(()=>import('./ColetaDocumentos'));
+const ClientFees=React.lazy(()=>import('./ClientFees'));
+const TaxRegimeComparator=React.lazy(()=>import('./TaxRegimeComparator'));
+const ProposalBuilder=React.lazy(()=>import('./ProposalBuilder'));
+const ManagementPanel=React.lazy(()=>import('./ManagementPanel'));
 
 const nav=[
 ['dashboard','Painel',LayoutDashboard],['notifications','Notificações',Bell],['chat','Chat interno',MessageCircle],['companies','Empresas',Building2],['coleta','Coleta de documentos',FolderClosed],['certificates','Certidões',FileBadge],['fees','Honorários e serviços',ClipboardCheck],['proposal-pricing','Precificação de propostas',ClipboardCheck],['proposals','Compor proposta',FileText],['tasks','Pendências e agenda',CalendarDays],['obligation-engine','Motor de obrigações',RefreshCw],['obligations','Obrigações',ClipboardCheck],['cnae-intelligence','Consulta CNAE',Search],['tax-comparator','Comparar regimes',Calculator],['audits','Auditoria',ShieldCheck],['news','Legislação',Newspaper],['documents','Documentos',FolderClosed],['compliance','Compliance documental',ShieldCheck],['rules','Regras fiscais',SlidersHorizontal],['academy','Academia',BookOpenCheck],['reports','Painel gerencial',ClipboardCheck],['team','Equipe',Users],['profile','Meu perfil',Users]
@@ -24,6 +26,84 @@ const navGroups=[['INÍCIO',['dashboard','notifications','chat']],['CLIENTES',['
 const entities=['companies','tasks','obligations','rules','audit_checklists','audit_items','certidoes','legislative_news','documents','memberships','client_services','fee_charges','client_contact_agenda','financial_history','obligation_assessments','company_activity_events','company_partners','contacts','document_requests','document_request_items','communication_log','billing_settings','proposal_events','proposal_acceptance_links','onboarding_items','reform_client_plans'];
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
 const sections={'tax-comparator':TaxRegimeComparator,'cnae-intelligence':CnaeIntelligence,'obligation-engine':ObligationEngine,compliance:DocumentCompliance,coleta:ColetaDocumentos,chat:TeamChat,fees:ClientFees,'proposal-pricing':ProposalPricing,proposals:ProposalBuilder,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:ManagementPanel,team:Team,profile:UserProfile};
+
+// Bloco 9: URLs por tela em portugues. As paginas publicas /coleta/<token>
+// e /aceite/<token> sao tratadas antes, em App(), e nao passam por aqui.
+const PAGE_SLUGS={dashboard:'painel',notifications:'notificacoes',chat:'chat',companies:'empresas',coleta:'coleta',certificates:'certidoes',fees:'honorarios','proposal-pricing':'precificacao',proposals:'propostas',tasks:'pendencias','obligation-engine':'motor-obrigacoes',obligations:'obrigacoes','cnae-intelligence':'cnae','tax-comparator':'comparar-regimes',audits:'auditoria',news:'legislacao',documents:'documentos',compliance:'compliance',rules:'regras-fiscais',academy:'academia',reports:'painel-gerencial',team:'equipe',profile:'perfil'};
+const SLUG_PAGES=Object.fromEntries(Object.entries(PAGE_SLUGS).map(([page,slug])=>[slug,page]));
+// Bloco 9: Academia, Chat e Auditoria generica congelados ate a carteira
+// justificar. Continuam acessiveis, com selo no menu e aviso na tela.
+const FROZEN_PAGES=['academy','chat','audits'];
+function parseRoute(){
+ try{
+  const slug=window.location.pathname.replace(/^\/+|\/+$/g,'');
+  const page=SLUG_PAGES[slug]||'dashboard';
+  const empresa=new URLSearchParams(window.location.search).get('empresa');
+  return {page,companyId:page==='companies'&&empresa?empresa:null,known:slug===''||Boolean(SLUG_PAGES[slug])};
+ }catch{return {page:'dashboard',companyId:null,known:true};}
+}
+function routePath(page,companyId){
+ const slug=PAGE_SLUGS[page]||PAGE_SLUGS.dashboard;
+ return '/'+slug+(page==='companies'&&companyId?'?empresa='+encodeURIComponent(companyId):'');
+}
+function PageSkeleton(){
+ return <div className="panel dq-skeleton" aria-busy="true" aria-label="Carregando tela">
+  <div className="skeleton-line skeleton-title"/><div className="skeleton-line"/>
+  <div className="skeleton-line"/><div className="skeleton-line skeleton-short"/>
+  <span className="sr-only">Carregando…</span>
+ </div>;
+}
+function FrozenBanner(){
+ return <div className="frozen-banner" role="note">
+  <b>Módulo congelado.</b> Mantido acessível com os dados atuais, sem evolução
+  até a carteira justificar retomar. Nada foi apagado.
+ </div>;
+}
+// Bloco 9: fronteira de erro da area de conteudo, com recuperacao sem
+// derrubar a sessao nem o menu.
+class ErrorBoundary extends React.Component{
+ constructor(props){super(props);this.state={error:null};}
+ static getDerivedStateFromError(error){return {error};}
+ componentDidCatch(error,info){console.error('Erro de tela capturado pela fronteira:',error,info);}
+ componentDidUpdate(prevProps){
+  if(prevProps.resetKey!==this.props.resetKey&&this.state.error)this.setState({error:null});
+ }
+ render(){
+  if(!this.state.error)return this.props.children;
+  return <section className="panel error-boundary" role="alert">
+   <span className="eyebrow">ALGO QUEBROU NESTA TELA</span>
+   <h2>Não foi possível mostrar esta tela</h2>
+   <p className="muted">Seus dados e sua sessão estão intactos. Recarregue a página
+   ou volte ao painel e tente de novo. Se repetir, anote a tela e o horário.</p>
+   <div className="inline-actions">
+    <button type="button" className="primary" onClick={()=>window.location.reload()}>Recarregar</button>
+    <button type="button" className="secondary" onClick={()=>{this.setState({error:null});this.props.onHome&&this.props.onHome();}}>Voltar ao painel</button>
+   </div>
+  </section>;
+ }
+}
+// Bloco 9: modal critico de alertas com Esc, rotulo acessivel e foco inicial.
+function CriticalAlertsModal({critical,data,onOpenNotifications,onClose}){
+ const closeRef=useRef(null),onCloseRef=useRef(onClose);
+ onCloseRef.current=onClose;
+ useEffect(()=>{
+  if(closeRef.current)closeRef.current.focus();
+  function onKeyDown(e){if(e.key==='Escape'){e.preventDefault();onCloseRef.current();}}
+  document.addEventListener('keydown',onKeyDown,true);
+  return()=>document.removeEventListener('keydown',onKeyDown,true);
+ },[]);
+ return <div className="modal-backdrop">
+  <section className="modal" role="alertdialog" aria-modal="true" aria-labelledby="critical-alerts-title">
+   <header><h3 id="critical-alerts-title">Alertas prioritários · {critical.length}</h3></header>
+   <div className="knowledge">
+    {critical.slice(0,10).map(t=><div className="alert error" key={t.key}><b>{t.label}</b>
+     <p>{t.titulo} — {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'}</p></div>)}
+    <button type="button" className="primary" onClick={onOpenNotifications}>Ver central de notificações</button>
+    {' '}<button type="button" className="secondary" ref={closeRef} onClick={onClose}>Fechar aviso</button>
+   </div>
+  </section>
+ </div>;
+}
 
 // Bloco 3 (bug 8): a trava de sessão única só encerra a sessão quando o
 // servidor confirma sessão inválida/substituída. Erro de rede, timeout ou
@@ -103,7 +183,37 @@ export default function App(){
 }
 function InternalApp(){
  const [theme,SetTheme]=useState(()=>{try{return localStorage.getItem('meton-theme')==='dark'?'dark':'light'}catch{return 'light'}});const toggle=()=>SetTheme(t=>t==='dark'?'light':'dark');useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('meton-theme',theme)}catch{}},[theme]);
- const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]),[recovery,Recovery]=useState(()=>{try{return /[#&](type=recovery|error_code=otp_expired)(&|$)/.test(window.location.hash)}catch{return false}});const recoveryRef=useRef(recovery),claimPendingRef=useRef(false),sessionNoticeRef=useRef(false),reloadSeqRef=useRef(0);function setRecovery(value){recoveryRef.current=value;Recovery(value);}
+ const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState(()=>parseRoute().page),[companyId,CompanyId]=useState(()=>parseRoute().companyId),[loadedOnce,LoadedOnce]=useState(false),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]),[recovery,Recovery]=useState(()=>{try{return /[#&](type=recovery|error_code=otp_expired)(&|$)/.test(window.location.hash)}catch{return false}});const recoveryRef=useRef(recovery),claimPendingRef=useRef(false),sessionNoticeRef=useRef(false),reloadSeqRef=useRef(0);function setRecovery(value){recoveryRef.current=value;Recovery(value);}
+ // Bloco 9: navegacao com URL. setPage das telas passa por aqui.
+ function navigate(nextPage,options={}){
+  const target=PAGE_SLUGS[nextPage]?nextPage:'dashboard';
+  const nextCompany=target==='companies'?(options.companyId!==undefined?options.companyId:null):null;
+  const url=routePath(target,nextCompany);
+  try{
+   if(options.replace)window.history.replaceState(null,'',url);
+   else if(url!==window.location.pathname+window.location.search)window.history.pushState(null,'',url);
+  }catch{}
+  Page(target);CompanyId(nextCompany);Mobile(false);
+ }
+ useEffect(()=>{
+  function onPopState(){const route=parseRoute();Page(route.page);CompanyId(route.companyId);Mobile(false);}
+  window.addEventListener('popstate',onPopState);
+  return()=>window.removeEventListener('popstate',onPopState);
+ },[]);
+ useEffect(()=>{
+  const label=nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal';
+  document.title=label+' · MetOn Fiscal Inteligente';
+ },[page]);
+ useEffect(()=>{
+  // Raiz ou slug desconhecido viram /painel sem criar entrada no historico.
+  // Hash de recuperacao de senha e preservado.
+  try{
+   const route=parseRoute();
+   if(window.location.pathname==='/'||!route.known){
+    window.history.replaceState(null,'',routePath(route.page,route.companyId)+window.location.hash);
+   }
+  }catch{}
+ },[]);
  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>N(current=>current===notice?'':current),10000);return()=>clearTimeout(timer)},[notice]);
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>X(current=>current===error?'':current),10000);return()=>clearTimeout(timer)},[error]);
  useEffect(()=>{
@@ -145,7 +255,7 @@ function InternalApp(){
  }
  useEffect(()=>{
   if(recovery)return;
-  if(!session){M([]);Org('');D(initialData);DS('');Seen({});return;}
+  if(!session){M([]);Org('');D(initialData);DS('');Seen({});LoadedOnce(false);return;}
   let cancelled=false;
   (async()=>{
    const{data:ms,error}=await supabase.from('memberships').select('id,org_id,role,approved').eq('user_id',session.user.id);
@@ -187,7 +297,7 @@ function InternalApp(){
   const next={...initialData};const failures=[];const cut=[];const optionalEntities=['document_requests','document_request_items','communication_log','billing_settings','proposal_events','proposal_acceptance_links','onboarding_items','reform_client_plans'];const missingTables=[];
   for(const [t,rows,e,wasCut]of results){next[t]=rows;if(e&&optionalEntities.includes(t)&&(e.code==='42P01'||e.code==='PGRST205'||/does not exist|Could not find the table/.test(e.message||'')))missingTables.push(t);else if(e)failures.push(t+': '+(e.message||'erro'));if(wasCut)cut.push(t);}next.__missingTables=missingTables;
   TR(cut);
-  const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;if(seq!==reloadSeqRef.current)return;D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
+  const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;if(seq!==reloadSeqRef.current)return;D(next);L(false);LoadedOnce(true);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
  }
  useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!session||recovery)return;const timer=setInterval(async()=>{
   // Bug 8: erro transitório (rede/timeout/servidor) não desloga nem mostra
@@ -215,7 +325,7 @@ function InternalApp(){
   // notificações, alertas derivados/modal e avisos; a área de conteúdo
   // remonta pela key org+page, zerando filtros/seleções locais das telas.
   reloadSeqRef.current++;
-  D(initialData);TN([]);LN([]);DS('');Seen({});NT('unread');TR([]);X('');N('');Mobile(false);CN({scope:'',count:0});
+  D(initialData);TN([]);LN([]);DS('');Seen({});NT('unread');TR([]);X('');N('');Mobile(false);CN({scope:'',count:0});LoadedOnce(false);
   Org(nextOrg);
  }
  const membership=memberships.find(m=>m.org_id===org);
@@ -227,8 +337,8 @@ function InternalApp(){
  // (private.can_write). Membro pendente não entra nem escreve.
  const canWrite=approved&&(role==='admin'||role==='analista');
  const proposalsEnabled=approved&&['admin','analista','revisor'].includes(role);
- useEffect(()=>{if(!proposalsEnabled&&['proposal-pricing','proposals'].includes(page))Page('dashboard')},[proposalsEnabled,page]);
- const content={data,org,session,role,approved,canWrite,proposalsEnabled,revision,loading,reload,notify:N,showError:X,page,setPage:Page};
+ useEffect(()=>{if(!proposalsEnabled&&['proposal-pricing','proposals'].includes(page))navigate('dashboard',{replace:true})},[proposalsEnabled,page]);
+ const content={data,org,session,role,approved,canWrite,proposalsEnabled,revision,loading,reload,notify:N,showError:X,page,setPage:navigate,firstLoad:!loadedOnce,initialCompanyId:companyId,onCompanyChange:id=>navigate('companies',{companyId:id})};
  const View=!proposalsEnabled&&['proposal-pricing','proposals'].includes(page)?Dashboard:(sections[page]||Dashboard);
  const now=dateISO(),pending=data.tasks.filter(x=>x.status!=='concluida'&&x.status!=='cancelada'),overdue=pending.filter(t=>t.vencimento&&daysUntil(t.vencimento)<0&&t.prazo_definitivo).length;
  // Alertas escalonados D-5/D-2/D-0 (Bloco 4): a faixa entra na chave, então
@@ -251,19 +361,19 @@ function InternalApp(){
   <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
    <div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b><small>INTELIGENTE</small></span></div>
    <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>switchOrg(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}{o.approved?'':' (aguardando aprovação)'}</option>)}</select></div>
-   <nav className="sidebar-nav">{navGroups.filter(([group])=>group!=='PROPOSTAS'||proposalsEnabled).map(([group,ids])=><details className="nav-group" key={group} open={ids.includes(page)}><summary>{group}</summary>{ids.map(id=>{const item=nav.find(x=>x[0]===id);if(!item)return null;const [key,label,Icon]=item;return <button key={key} className={'nav-link '+(page===key?'selected':'')} onClick={()=>{Page(key);Mobile(false)}}><Icon size={18}/><span>{label}</span>{key==='chat'&&chatUnread>0&&<small className="nav-counter">{chatUnread>99?'99+':chatUnread}</small>}{key==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{key==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>})}</details>)}</nav>
+   <nav className="sidebar-nav">{navGroups.filter(([group])=>group!=='PROPOSTAS'||proposalsEnabled).map(([group,ids])=><details className="nav-group" key={group} open={ids.includes(page)}><summary>{group}</summary>{ids.map(id=>{const item=nav.find(x=>x[0]===id);if(!item)return null;const [key,label,Icon]=item;return <button key={key} className={'nav-link '+(page===key?'selected':'')} aria-label={label+(FROZEN_PAGES.includes(key)?' (congelado)':'')} aria-current={page===key?'page':undefined} onClick={()=>navigate(key)}><Icon size={18}/><span>{label}</span>{FROZEN_PAGES.includes(key)&&<small className="nav-frozen">congelado</small>}{key==='chat'&&chatUnread>0&&<small className="nav-counter">{chatUnread>99?'99+':chatUnread}</small>}{key==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{key==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>})}</details>)}</nav>
    <div className="sidebar-footer"><span className="role">{role.toUpperCase()}</span><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Encerrar sessão</button></div>
   </aside>
   {mobile&&<button className="menu-backdrop" aria-label="Fechar menu" onClick={()=>Mobile(false)}/>}
   <main className="workspace-main">
-   <header className="topbar"><button className="icon-button desktop-menu-toggle" title={sidebarCollapsed?'Expandir menu':'Recolher menu'} onClick={()=>SC(v=>{localStorage.setItem('meton-sidebar-collapsed',v?'0':'1');return !v})}><Menu size={18}/></button><button className="mobile-toggle" aria-label="Abrir navegação" onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><ThemeToggle theme={theme} toggle={toggle}/><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>Page("notifications")}><Bell size={18}/>{unread>0&&<small>{unread>99?"99+":unread}</small>}</button><button className="user-initial profile-shortcut" title="Meu perfil" onClick={()=>Page('profile')}>{(session.user.email||'U')[0].toUpperCase()}</button></div></header>
+   <header className="topbar"><button className="icon-button desktop-menu-toggle" aria-label={sidebarCollapsed?'Expandir menu':'Recolher menu'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed?'Expandir menu':'Recolher menu'} onClick={()=>SC(v=>{localStorage.setItem('meton-sidebar-collapsed',v?'0':'1');return !v})}><Menu size={18}/></button><button className="mobile-toggle" aria-label="Abrir navegação" aria-expanded={mobile} onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><ThemeToggle theme={theme} toggle={toggle}/><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>navigate("notifications")}><Bell size={18}/>{unread>0&&<small>{unread>99?"99+":unread}</small>}</button><button className="user-initial profile-shortcut" title="Meu perfil" onClick={()=>navigate('profile')}>{(session.user.email||'U')[0].toUpperCase()}</button></div></header>
    {error&&<div className="alert error withclose" role="alert"><TriangleAlert size={17}/>{error}<button aria-label="Fechar erro" onClick={()=>X('')}>×</button></div>}
    {truncated.length>0&&<div className="alert error" role="alert"><TriangleAlert size={17}/>Carga parcial: {truncated.join(', ')} passaram do teto de 20.000 registros por módulo. Painel, alertas e relatórios podem não mostrar tudo. Avise o administrador.</div>}
    {notice&&<div className="alert good withclose" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>N('')}>×</button></div>}
-   {chatUnread>0&&page!=='chat'&&<div className="chat-notice" role="status"><button className="secondary" onClick={()=>Page('chat')}><MessageCircle size={17}/> {chatUnread===1?'Nova mensagem no chat':chatUnread+' novas mensagens'}</button></div>}
+   {chatUnread>0&&page!=='chat'&&<div className="chat-notice" role="status"><button className="secondary" onClick={()=>navigate('chat')}><MessageCircle size={17}/> {chatUnread===1?'Nova mensagem no chat':chatUnread+' novas mensagens'}</button></div>}
    {page==='chat'&&approved&&<div className="chat-notice"><button className="secondary" onClick={enableChatSound}><Bell size={16}/> {chatAudio?'Configurar notificações do chat':'Ativar notificações do chat'}</button></div>}
-   <div className="content page-enter" key={org+':'+page}>{page==='notifications'?<div className="panel"><h2>Central de notificações</h2>{role==='admin'&&approved&&<button className="secondary" onClick={enableFeeSound}><Bell size={16}/> {feeAudio?'Reativar som de honorários':'Ativar som de honorários'}</button>}<div className="inline-actions"><button className={notificationTab==='unread'?'primary':'secondary'} onClick={()=>NT('unread')}>Não lidas ({unread})</button><button className={notificationTab==='history'?'primary':'secondary'} onClick={()=>NT('history')}>Histórico ({history.length})</button></div>{notificationTab==='unread'&&pendingLegislativeNotifications.map(n=><div key={'leg-'+n.id} className={'alert '+(n.importance==='critica'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Fonte: {n.source_url||'Publicação normativa'} · {new Date(n.created_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}<button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('legislative_notifications').update({read_at:stamp}).eq('id',n.id);LN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&pendingTaskNotifications.map(n=><div key={n.id} className={'alert '+(n.priority==='alta'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Recebida em {new Date(n.created_at).toLocaleString('pt-BR')}</small><button onClick={async()=>{await supabase.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));Page('tasks')}}>Abrir tarefa</button><button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('task_notifications').update({read_at:stamp}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&activeAlerts.map(t=><div key={t.key} className={'alert '+(t.urgent?'error':'good')}><b>{t.label}</b> — {t.titulo} · {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'} <button onClick={()=>{markRead(t);Page(t.kind==='fee'?'fees':'tasks')}}>{t.kind==='fee'?'Abrir honorários':'Abrir agenda'}</button><button onClick={()=>markRead(t)}>Marcar como lida</button></div>)}{notificationTab==='unread'&&!activeAlerts.length&&!pendingTaskNotifications.length&&!pendingLegislativeNotifications.length&&<p>Nenhuma notificação pendente.</p>}{notificationTab==='history'&&legislativeNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={'leg-h-'+n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}</div>)}{notificationTab==='history'&&taskNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&history.map(t=><div className="panel" key={t.key}><b>{t.label}</b><p>{t.titulo} · {t.company}</p><small>Lida em {new Date(t.readAt).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&!history.length&&!taskNotifications.some(n=>n.read_at)&&!legislativeNotifications.some(n=>n.read_at)&&<p>Nenhuma notificação no histórico.</p>}</div>:<View {...content}/>}</div>{critical.length>0&&dismissed!==scope&&<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true"><header><h3>Alertas prioritários · {critical.length}</h3></header><div className="knowledge">{critical.slice(0,10).map(t=><div className="alert error" key={t.key}><b>{t.label}</b><p>{t.titulo} — {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'}</p></div>)}<button className="primary" onClick={()=>{DS(scope);Page('notifications')}}>Ver central de notificações</button> <button className="secondary" onClick={()=>DS(scope)}>Fechar aviso</button></div></section></div>}
-   <nav className="mobile-dock" aria-label="Atalhos móveis">{[["dashboard","Início",LayoutDashboard],["companies","Empresas",Building2],["tasks","Tarefas",CalendarDays],["chat","Chat",MessageCircle],["more","Mais",Menu]].map(([id,label,Icon])=><button key={id} aria-current={page===id?"page":undefined} onClick={()=>id==="more"?Mobile(true):Page(id)}><Icon size={21}/><span>{label}</span>{id==="chat"&&chatUnread>0&&<small>{chatUnread>99?"99+":chatUnread}</small>}</button>)}</nav><footer className="app-footer">MetOn Fiscal Inteligente · Uso interno</footer>
+   <div className="content page-enter" key={org+':'+page}>{FROZEN_PAGES.includes(page)&&<FrozenBanner/>}<ErrorBoundary resetKey={page} onHome={()=>navigate('dashboard')}><Suspense fallback={<PageSkeleton/>}>{page==='notifications'?<div className="panel"><h2>Central de notificações</h2>{role==='admin'&&approved&&<button className="secondary" onClick={enableFeeSound}><Bell size={16}/> {feeAudio?'Reativar som de honorários':'Ativar som de honorários'}</button>}<div className="inline-actions"><button className={notificationTab==='unread'?'primary':'secondary'} onClick={()=>NT('unread')}>Não lidas ({unread})</button><button className={notificationTab==='history'?'primary':'secondary'} onClick={()=>NT('history')}>Histórico ({history.length})</button></div>{notificationTab==='unread'&&pendingLegislativeNotifications.map(n=><div key={'leg-'+n.id} className={'alert '+(n.importance==='critica'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Fonte: {n.source_url||'Publicação normativa'} · {new Date(n.created_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}<button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('legislative_notifications').update({read_at:stamp}).eq('id',n.id);LN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&pendingTaskNotifications.map(n=><div key={n.id} className={'alert '+(n.priority==='alta'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Recebida em {new Date(n.created_at).toLocaleString('pt-BR')}</small><button onClick={async()=>{await supabase.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));navigate('tasks')}}>Abrir tarefa</button><button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('task_notifications').update({read_at:stamp}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&activeAlerts.map(t=><div key={t.key} className={'alert '+(t.urgent?'error':'good')}><b>{t.label}</b> — {t.titulo} · {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'} <button onClick={()=>{markRead(t);navigate(t.kind==='fee'?'fees':'tasks')}}>{t.kind==='fee'?'Abrir honorários':'Abrir agenda'}</button><button onClick={()=>markRead(t)}>Marcar como lida</button></div>)}{notificationTab==='unread'&&!activeAlerts.length&&!pendingTaskNotifications.length&&!pendingLegislativeNotifications.length&&<p>Nenhuma notificação pendente.</p>}{notificationTab==='history'&&legislativeNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={'leg-h-'+n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}</div>)}{notificationTab==='history'&&taskNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&history.map(t=><div className="panel" key={t.key}><b>{t.label}</b><p>{t.titulo} · {t.company}</p><small>Lida em {new Date(t.readAt).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&!history.length&&!taskNotifications.some(n=>n.read_at)&&!legislativeNotifications.some(n=>n.read_at)&&<p>Nenhuma notificação no histórico.</p>}</div>:<View {...content}/>}</Suspense></ErrorBoundary></div>{critical.length>0&&dismissed!==scope&&<CriticalAlertsModal critical={critical} data={data} onClose={()=>DS(scope)} onOpenNotifications={()=>{DS(scope);navigate('notifications');}}/>}
+   <nav className="mobile-dock" aria-label="Atalhos móveis">{[["dashboard","Início",LayoutDashboard],["companies","Empresas",Building2],["tasks","Tarefas",CalendarDays],["chat","Chat",MessageCircle],["more","Mais",Menu]].map(([id,label,Icon])=><button key={id} aria-label={label+(id==='chat'?' (congelado)':'')} aria-expanded={id==='more'?mobile:undefined} aria-current={page===id?"page":undefined} onClick={()=>id==="more"?Mobile(true):navigate(id)}><Icon size={21}/><span>{label}</span>{id==="chat"&&chatUnread>0&&<small>{chatUnread>99?"99+":chatUnread}</small>}</button>)}</nav><footer className="app-footer">MetOn Fiscal Inteligente · Uso interno</footer>
   </main>
  </div>;
 }

@@ -10,7 +10,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/check.mjs && vite build",
     "preview": "vite preview",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "test": "node scripts/test-bloco9.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",

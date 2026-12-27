@@ -1,6 +1,19 @@
-import * as pdfjs from 'pdfjs-dist';
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-pdfjs.GlobalWorkerOptions.workerSrc=worker;
+// Bloco 9: pdfjs sob demanda. Ele só é necessário ao auditar um PDF, então
+// sai do carregamento inicial; se o chunk falhar, a auditoria cai no fluxo
+// de conferência manual que já existe no catch abaixo.
+let pdfjsPromise=null;
+function loadPdfjs(){
+ if(!pdfjsPromise){
+  pdfjsPromise=Promise.all([
+   import('pdfjs-dist'),
+   import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+  ]).then(([pdfjs,worker])=>{
+   pdfjs.GlobalWorkerOptions.workerSrc=worker.default;
+   return pdfjs;
+  });
+ }
+ return pdfjsPromise;
+}
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
 const digits=s=>String(s||'').replace(/\D/g,'');
 
@@ -59,6 +72,7 @@ export async function auditUpload(file,{company,competencia,tipo,vencimento}={})
   try{
    const bytes=await file.arrayBuffer();
    if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('cabecalho');
+   const pdfjs=await loadPdfjs();
    const doc=await pdfjs.getDocument({data:bytes,isEvalSupported:false,stopAtErrors:true}).promise;
    try{
     if(doc.numPages>100)motivos.push('PDF acima de 100 páginas: conferência automática não realizada.');

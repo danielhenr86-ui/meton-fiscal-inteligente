@@ -1046,3 +1046,126 @@ html[data-theme=dark] .mobile-dock{background:var(--ds-surface);border-color:var
   .mgmt-check{animation:none!important}
 }
 @media print{.mgmt-check{animation:none!important}}
+
+/* Bloco 9: fila do dia, calendário de tarefas, página da empresa, skeleton,
+   congelados e fronteira de erro. Tokens do Bloco 7; animação só de
+   transform/opacity; número, prazo e tabela não animam. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+@keyframes dq-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes dq-enter-right{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:translateX(0)}}
+@keyframes dq-enter-left{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:translateX(0)}}
+@keyframes status-pop{0%{opacity:.35;transform:scale(.86)}60%{transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
+@keyframes skeleton-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.dq-enter{animation:dq-enter .26s ease-out}
+.dq-enter-right{animation:dq-enter-right .26s ease-out}
+.dq-enter-left{animation:dq-enter-left .26s ease-out}
+.status-pop{animation:status-pop .3s ease-out}
+.dq-head{align-items:flex-start;gap:14px;flex-wrap:wrap}
+.dq-nav{display:flex;align-items:center;gap:8px}
+.dq-filters{flex-wrap:wrap;gap:10px;align-items:center}
+.dq-filters select,.dq-filters input[type=month]{min-height:42px;border:1px solid var(--ds-border-strong);
+  border-radius:var(--ds-radius-sm);background:var(--ds-surface);color:var(--ds-ink);padding:0 10px}
+.dq-faixa{margin-top:16px}
+.dq-faixa h4{display:flex;align-items:center;gap:8px;margin:0 0 9px}
+.dq-count{background:var(--ds-surface-3);color:var(--ds-ink-2);border-radius:100px;
+  padding:1px 9px;font-size:11px;font-variant-numeric:tabular-nums}
+.dq-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:var(--ds-neutral)}
+.dq-dot.faixa-vencidas{background:var(--ds-danger)}
+.dq-dot.faixa-hoje{background:var(--ds-primary)}
+.dq-dot.faixa-proximos7{background:#d9a441}
+.dq-dot.faixa-semPrazo{background:var(--ds-warning)}
+.dq-dot.faixa-concluida{background:var(--ds-border-strong)}
+.dq-group h5{margin:12px 0 7px;color:var(--ds-muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.dq-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:11px 14px;margin-bottom:8px;
+  background:var(--ds-surface);border:1px solid var(--ds-border);border-left:4px solid var(--ds-border-strong);
+  border-radius:var(--ds-radius-sm);color:var(--ds-ink);
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+button.dq-item:hover{transform:translateY(-1px);box-shadow:var(--ds-shadow-lift);border-color:var(--ds-border-strong)}
+.dq-item.faixa-vencidas{border-left-color:var(--ds-danger)}
+.dq-item.faixa-hoje{border-left-color:var(--ds-primary)}
+.dq-item.faixa-proximos7{border-left-color:#d9a441}
+.dq-item.faixa-semPrazo{border-left-color:var(--ds-warning)}
+.dq-item.static{cursor:default}
+.dq-kind{display:inline-flex;align-items:center;gap:6px;flex:none;min-width:104px;
+  font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ds-muted)}
+.dq-kind svg{color:var(--ds-primary)}
+.dq-main{flex:1;min-width:0;display:grid;gap:2px}
+.dq-main b{color:var(--ds-ink);overflow-wrap:anywhere}
+.dq-main small{color:var(--ds-muted)}
+.dq-side{display:grid;gap:2px;text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.dq-side small{color:var(--ds-muted)}
+.dq-badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none}
+.pill.dq-confirmar{background:var(--ds-warning-bg);color:var(--ds-warning)}
+.dq-empty{padding:14px 0 4px}
+
+/* Calendário mensal de tarefas */
+.segmented{display:inline-flex;gap:4px;background:var(--ds-surface-3);border:1px solid var(--ds-border);
+  border-radius:100px;padding:4px}
+.segmented button{border:1px solid transparent;background:transparent;color:var(--ds-muted);
+  border-radius:100px;padding:8px 16px;font-weight:750;font-size:13px;box-shadow:none}
+.segmented button.selected{background:var(--ds-surface);color:var(--ds-primary);
+  border-color:var(--ds-border);box-shadow:var(--ds-shadow)}
+.task-cal{margin-top:6px}
+.task-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:12px 0 8px}
+.task-cal-head{text-align:center;font-size:10px;font-weight:800;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ds-muted);padding:4px 0}
+.task-cal-cell{display:grid;align-content:start;gap:5px;min-height:64px;padding:8px;text-align:left;
+  background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);
+  color:var(--ds-ink);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.task-cal-cell:hover{transform:translateY(-1px);box-shadow:var(--ds-shadow-lift)}
+.task-cal-cell.outside{opacity:.45}
+.task-cal-cell.today{border-color:var(--ds-primary);box-shadow:inset 0 0 0 1px var(--ds-primary)}
+.task-cal-cell.selected{background:var(--ds-accent-soft);border-color:var(--ds-primary);
+  box-shadow:inset 0 0 0 1px var(--ds-primary)}
+.task-cal-day{font-weight:800;font-variant-numeric:tabular-nums}
+.task-cal-dots{display:flex;align-items:center;gap:4px}
+.task-cal-dots small{color:var(--ds-muted);font-variant-numeric:tabular-nums}
+.task-cal-legend{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px}
+
+/* Métrica clicável, skeleton de primeira carga */
+button.metric-button{width:100%;text-align:left;cursor:pointer;font:inherit;
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+button.metric-button:hover{transform:translateY(-2px);box-shadow:var(--ds-shadow-lift);border-color:var(--ds-border-strong)}
+.dq-skeleton{display:grid;gap:12px}
+.skeleton-line{height:14px;border-radius:100px;background:var(--ds-surface-3);animation:skeleton-pulse 1.3s ease-in-out infinite}
+.skeleton-line.skeleton-title{height:20px;width:42%}
+.skeleton-line.skeleton-short{width:58%}
+.skeleton-metric{display:grid;gap:12px;align-content:center}
+
+/* Página da empresa com abas */
+.company-page-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.company-tabs{margin:4px 0 16px}
+.company-tabpanel{animation:dq-enter .26s ease-out}
+.company-tabpanel .company-partners,.company-tabpanel .company-contact-agenda{margin:0}
+
+/* Congelados, fronteira de erro e selos novos de status */
+.nav-frozen{margin-left:auto;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ds-nav-muted);border:1px solid rgba(255,255,255,.25);border-radius:100px;padding:2px 7px}
+.sidebar-collapsed .nav-frozen{display:none}
+.frozen-banner{background:var(--ds-warning-bg);color:var(--ds-warning);border:1px solid var(--ds-warning);
+  border-radius:var(--ds-radius-sm);padding:11px 14px;margin-bottom:16px;font-size:13px;line-height:1.5}
+.error-boundary{display:grid;gap:8px;justify-items:start}
+.pill:is(.positiva_com_efeitos,.aberta,.aguardando,.parcial,.media){background:var(--ds-warning-bg);color:var(--ds-warning)}
+.pill:is(.paga,.pago,.recebida,.recebido,.realizado,.realizada){background:var(--ds-success-bg);color:var(--ds-success)}
+.pill:is(.critica,.cancelado){background:var(--ds-danger-bg);color:var(--ds-danger)}
+.pill:is(.inativa,.baixa,.dispensado){background:var(--ds-neutral-bg);color:var(--ds-neutral)}
+
+html[data-theme=dark] :is(.dq-item,.task-cal-cell,button.metric-button,.segmented button.selected){
+  background:var(--ds-surface);color:var(--ds-ink);border-color:var(--ds-border)}
+html[data-theme=dark] .task-cal-cell.selected{background:var(--ds-accent-soft)}
+html[data-theme=dark] .dq-filters select,html[data-theme=dark] .dq-filters input[type=month]{
+  background:var(--ds-surface-2);color:var(--ds-ink);border-color:var(--ds-border-strong)}
+
+@media(max-width:860px){
+  .dq-item{flex-wrap:wrap}
+  .dq-kind{min-width:0}
+  .dq-side{text-align:left}
+  .dq-badges{justify-content:flex-start}
+  .task-cal-cell{min-height:52px;padding:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  .dq-enter,.dq-enter-right,.dq-enter-left,.status-pop,.skeleton-line,.company-tabpanel{animation:none!important}
+  .dq-item,.task-cal-cell,button.metric-button{transition:none!important}
+  button.dq-item:hover,.task-cal-cell:hover,button.metric-button:hover{transform:none!important}
+}
+@media print{.dq-nav,.dq-filters,.frozen-banner{display:none!important}}
