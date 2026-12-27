@@ -49,3 +49,15 @@ if(!supaConfig.includes('[functions.coleta-documentos]')){console.error('Missing
 const migracao5=readFileSync('supabase/migrations/20261227050000_bloco5_contatos_coleta.sql','utf8');
 for(const token of ['document_requests','document_request_items','communication_log','token_hash']){if(!migracao5.includes(token)){console.error('Missing Bloco 5 migration piece:',token);process.exit(1)}}
 console.log('Bloco 5 contacts and document collection checks passed.');
+
+// Bloco 6: honorários — geração, PIX copia-e-cola, régua, baixa e gateway
+// preparado, com a chave PIX fora do código.
+const billing=readFileSync('src/billing.js','utf8'),fees=readFileSync('src/ClientFees.jsx','utf8');
+for(const token of ['planGeneration','pixPayload','lateAmount','dunningStage','parseStatement','matchStatement']){if(!billing.includes(token)){console.error('Missing Bloco 6 billing piece:',token);process.exit(1)}}
+if(!billing.includes('br.gov.bcb.pix')){console.error('PIX payload must use the BCB arrangement GUI');process.exit(1)}
+for(const token of ['billing_settings','Gerar cobranças da competência','Régua de cobrança','Baixa semi-automática','emitir-cobranca']){if(!fees.includes(token)){console.error('Missing Bloco 6 fees piece:',token);process.exit(1)}}
+if(/60136008000101|60\.136\.008/.test(fees)||/60136008000101/.test(billing)){console.error('PIX key must not be hardcoded in the front');process.exit(1)}
+const migracao6=readFileSync('supabase/migrations/20261227060000_bloco6_honorarios.sql','utf8');
+for(const token of ['billing_settings','fee_charges_servico_competencia_idx','pago_em','dia_vencimento']){if(!migracao6.includes(token)){console.error('Missing Bloco 6 migration piece:',token);process.exit(1)}}
+for(const fn of['emitir-cobranca','billing-webhook']){if(!supaConfig.includes('[functions.'+fn+']')){console.error('Missing function in supabase/config.toml:',fn);process.exit(1)}}
+console.log('Bloco 6 billing checks passed.');

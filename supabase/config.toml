@@ -29,3 +29,14 @@ verify_jwt = true
 # revogação e teto de uploads validados na função).
 [functions.coleta-documentos]
 verify_jwt = false
+
+# Bloco 6: emissão de boleto/PIX via gateway (usuário logado com escrita).
+# Sem o secret ASAAS_API_KEY a função responde 501 e nada é emitido.
+[functions.emitir-cobranca]
+verify_jwt = true
+
+# Bloco 6: webhook do gateway para baixa automática. verify_jwt=false
+# porque quem chama é o provedor; a autenticação é o header
+# asaas-access-token conferido contra o secret ASAAS_WEBHOOK_TOKEN.
+[functions.billing-webhook]
+verify_jwt = false
