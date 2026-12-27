@@ -9,6 +9,7 @@ import React,{Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
 import {alertTier,TIER_LABEL} from './fiscalCalendar';
+import {mergeReloadResults,reloadFailureMessage} from './reloadData';
 import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle,Sun,Moon,Search,Calculator,FileText} from 'lucide-react';
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,UserProfile} from './views';
 // Bloco 9: telas pesadas sob demanda. ProposalBuilder importa pdfjs/tesseract,
@@ -183,7 +184,7 @@ export default function App(){
 }
 function InternalApp(){
  const [theme,SetTheme]=useState(()=>{try{return localStorage.getItem('meton-theme')==='dark'?'dark':'light'}catch{return 'light'}});const toggle=()=>SetTheme(t=>t==='dark'?'light':'dark');useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('meton-theme',theme)}catch{}},[theme]);
- const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState(()=>parseRoute().page),[companyId,CompanyId]=useState(()=>parseRoute().companyId),[loadedOnce,LoadedOnce]=useState(false),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]),[recovery,Recovery]=useState(()=>{try{return /[#&](type=recovery|error_code=otp_expired)(&|$)/.test(window.location.hash)}catch{return false}});const recoveryRef=useRef(recovery),claimPendingRef=useRef(false),sessionNoticeRef=useRef(false),reloadSeqRef=useRef(0);function setRecovery(value){recoveryRef.current=value;Recovery(value);}
+ const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState(()=>parseRoute().page),[companyId,CompanyId]=useState(()=>parseRoute().companyId),[loadedOnce,LoadedOnce]=useState(false),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]),[recovery,Recovery]=useState(()=>{try{return /[#&](type=recovery|error_code=otp_expired)(&|$)/.test(window.location.hash)}catch{return false}});const recoveryRef=useRef(recovery),claimPendingRef=useRef(false),sessionNoticeRef=useRef(false),reloadSeqRef=useRef(0),dataRef=useRef(initialData),dataOrgRef=useRef('');function setRecovery(value){recoveryRef.current=value;Recovery(value);}
  // Bloco 9: navegacao com URL. setPage das telas passa por aqui.
  function navigate(nextPage,options={}){
   const target=PAGE_SLUGS[nextPage]?nextPage:'dashboard';
@@ -255,7 +256,7 @@ function InternalApp(){
  }
  useEffect(()=>{
   if(recovery)return;
-  if(!session){M([]);Org('');D(initialData);DS('');Seen({});LoadedOnce(false);return;}
+  if(!session){M([]);Org('');D(initialData);dataRef.current=initialData;dataOrgRef.current='';DS('');Seen({});LoadedOnce(false);return;}
   let cancelled=false;
   (async()=>{
    const{data:ms,error}=await supabase.from('memberships').select('id,org_id,role,approved').eq('user_id',session.user.id);
@@ -291,13 +292,17 @@ function InternalApp(){
  async function reload(){
   if(!session||!org)return;
   const seq=++reloadSeqRef.current;
+  const reloadOrg=org;
+  // Última carga boa DESTE escritório: entidade que falhar preserva essas
+  // linhas em vez de zerar a tela. Troca de escritório limpa os refs antes.
+  const previous=dataOrgRef.current===reloadOrg?dataRef.current:initialData;
   L(true);X('');
   const results=await Promise.all(entities.map(t=>fetchEntity(t).catch(error=>[t,[],error,false])));
   if(seq!==reloadSeqRef.current)return; // resposta de carga anterior (ex.: outro escritório)
-  const next={...initialData};const failures=[];const cut=[];const optionalEntities=['document_requests','document_request_items','communication_log','billing_settings','proposal_events','proposal_acceptance_links','onboarding_items','reform_client_plans'];const missingTables=[];
-  for(const [t,rows,e,wasCut]of results){next[t]=rows;if(e&&optionalEntities.includes(t)&&(e.code==='42P01'||e.code==='PGRST205'||/does not exist|Could not find the table/.test(e.message||'')))missingTables.push(t);else if(e)failures.push(t+': '+(e.message||'erro'));if(wasCut)cut.push(t);}next.__missingTables=missingTables;
+  const optionalEntities=['document_requests','document_request_items','communication_log','billing_settings','proposal_events','proposal_acceptance_links','onboarding_items','reform_client_plans'];
+  const {next,failures,preserved,cut}=mergeReloadResults({initialData,previous,results,optionalEntities});
   TR(cut);
-  const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;if(seq!==reloadSeqRef.current)return;D(next);L(false);LoadedOnce(true);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
+  const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||previous.profiles||[];}else next.profiles=previous.profiles||[];next.currentUserId=session.user.id;if(seq!==reloadSeqRef.current)return;dataRef.current=next;dataOrgRef.current=reloadOrg;D(next);L(false);LoadedOnce(true);if(failures.length)X(reloadFailureMessage(failures,preserved));R(x=>x+1);
  }
  useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!session||recovery)return;const timer=setInterval(async()=>{
   // Bug 8: erro transitório (rede/timeout/servidor) não desloga nem mostra
@@ -325,6 +330,7 @@ function InternalApp(){
   // notificações, alertas derivados/modal e avisos; a área de conteúdo
   // remonta pela key org+page, zerando filtros/seleções locais das telas.
   reloadSeqRef.current++;
+  dataRef.current=initialData;dataOrgRef.current='';
   D(initialData);TN([]);LN([]);DS('');Seen({});NT('unread');TR([]);X('');N('');Mobile(false);CN({scope:'',count:0});LoadedOnce(false);
   Org(nextOrg);
  }

@@ -155,7 +155,32 @@ for(const cru of ['<Badge status={x.status}>{x.status}</Badge>','<Badge status={
 for(const token of ['.dq-item','.task-cal-cell','.skeleton-line','.nav-frozen','.frozen-banner','.status-pop','prefers-reduced-motion']){
   if(!c.includes(token)){console.error('Missing Bloco 9 style piece:',token);process.exit(1)}
 }
-if(!pacote.includes('"test": "node scripts/test-bloco9.mjs"')||!existsSync('scripts/test-bloco9.mjs')){
+if(!pacote.includes('node scripts/test-bloco9.mjs')||!existsSync('scripts/test-bloco9.mjs')){
   console.error('Missing Bloco 9 automated tests wiring');process.exit(1)
 }
 console.log('Bloco 9 UX and finishing checks passed.');
+
+// Correção 27/12/2026: filtro "Só exceções" do Motor e robustez da recarga.
+const filaMotor=readFileSync('src/obligationQueue.js','utf8'),
+  motor=readFileSync('src/ObligationEngine.jsx','utf8'),
+  recarga=readFileSync('src/reloadData.js','utf8');
+for(const token of ['EXCEPTION_STATUSES','competenceAssessments','exceptionAssessments','visibleAssessments']){
+  if(!filaMotor.includes(token)){console.error('Missing obligation queue piece:',token);process.exit(1)}
+}
+if(!motor.includes('competenceAssessments(assessments,competencia)')||!motor.includes('visibleAssessments(rows,filter)')){
+  console.error('ObligationEngine must derive metrics from whole competence and filter only the list');process.exit(1)
+}
+if(motor.includes("(!filter||a.status===filter)")){
+  console.error("Filter 'excecoes' must not be treated as a status in rows");process.exit(1)
+}
+for(const token of ['mergeReloadResults','reloadFailureMessage','última carga boa','preserved']){
+  if(!recarga.includes(token)){console.error('Missing reload robustness piece:',token);process.exit(1)}
+}
+for(const token of ['mergeReloadResults','reloadFailureMessage','dataRef','dataOrgRef']){
+  if(!s.includes(token)){console.error('Missing App reload piece:',token);process.exit(1)
+  }
+}
+if(!existsSync('scripts/test-filtro-recarga.mjs')){
+  console.error('Missing filtro+recarga automated tests');process.exit(1)
+}
+console.log('Filtro de exceções e recarga robusta checks passed.');
