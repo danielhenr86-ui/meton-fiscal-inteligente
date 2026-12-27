@@ -391,3 +391,86 @@ html[data-theme=dark] .proposal-saved{background:#24392c;border-color:#42684e;co
     page-break-inside: avoid !important;
   }
 }
+
+/* Bloco 3 — animações (pedido de Daniel). Só transform/opacity, sem loop
+   decorativo e sem animar números, prazos ou tabelas. A regra global de
+   prefers-reduced-motion (topo do arquivo) já desliga transition/animation;
+   o bloco no fim desta seção reforça para as classes novas. */
+@keyframes meton-page-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes meton-card-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes meton-modal-enter{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes meton-backdrop-enter{from{opacity:0}to{opacity:1}}
+/* Entrada da tela ao trocar de página/escritório (key org+page em App.jsx). */
+.page-enter{animation:meton-page-enter .28s ease-out backwards}
+/* Entrada suave de cards, com stagger limitado por nth-child. */
+.content :is(.metric,.panel,.obligation-card,.news-card){animation:meton-card-enter .34s ease-out backwards}
+.content :is(.metric,.obligation-card,.news-card):nth-child(2){animation-delay:.04s}
+.content :is(.metric,.obligation-card,.news-card):nth-child(3){animation-delay:.08s}
+.content :is(.metric,.obligation-card,.news-card):nth-child(4){animation-delay:.12s}
+.content :is(.metric,.obligation-card,.news-card):nth-child(5){animation-delay:.16s}
+.content :is(.metric,.obligation-card,.news-card):nth-child(6){animation-delay:.2s}
+.content :is(.metric,.obligation-card,.news-card):nth-child(n+7){animation-delay:.24s}
+.content .two-columns>.panel:nth-child(2){animation-delay:.06s}
+.login-card{animation:meton-card-enter .3s ease-out backwards}
+/* Hover com elevação sutil em métricas e cards clicáveis (painel comum não
+   levanta, para não parecer clicável nem mover tabela em leitura). */
+.metric{transition:transform .18s ease,box-shadow .18s ease}
+.metric:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.13)}
+button.obligation-card,.cnae-result,.pricing-version{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background-color .18s ease}
+button.obligation-card:hover,.cnae-result:hover,.pricing-version:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.12)}
+.activity-item,.academy-link{transition:background-color .16s ease,color .16s ease}
+/* Modal: fundo em fade, caixa com fade + scale leve. */
+.modal-backdrop{animation:meton-backdrop-enter .18s ease-out backwards}
+.modal{animation:meton-modal-enter .22s ease-out backwards}
+/* Botões e navegação: transições reforçadas. */
+.primary,.secondary{transition:transform .17s ease,background-color .17s ease,border-color .17s ease,box-shadow .17s ease}
+.primary:hover{box-shadow:0 6px 16px rgba(0,0,0,.16)}
+.primary:active,.secondary:active{transform:translateY(0) scale(.99)}
+.nav-link{transition:background-color .16s ease,color .16s ease,transform .16s ease}
+.nav-link:hover{transform:translateX(2px)}
+.icon-button,.mobile-toggle{transition:transform .16s ease,background-color .16s ease,border-color .16s ease}
+.icon-button:hover{transform:translateY(-1px)}
+.inline-actions button,.text-action,.auth-switch button{transition:color .15s ease,opacity .15s ease}
+.meton-v2 .mobile-dock button{transition:color .16s ease,background-color .16s ease,border-color .16s ease}
+@media(prefers-reduced-motion:reduce){
+ .page-enter,.content :is(.metric,.panel,.obligation-card,.news-card),.login-card,.modal,.modal-backdrop{animation:none!important}
+ .metric:hover,button.obligation-card:hover,.cnae-result:hover,.pricing-version:hover,.nav-link:hover,.icon-button:hover,.primary:active,.secondary:active{transform:none!important}
+}
+
+/* Bloco 3 (bug 3) — impressão. Antes, o CSS de print escondia body * e só
+   mostrava .proposal-print-sheet: Ctrl+P fora de Propostas saía em branco.
+   Agora: sem folha de proposta no DOM, imprime o conteúdo da tela (sem
+   sidebar, topbar e botões de ação); com a folha presente (ProposalPrint
+   montado dentro de .proposal-builder > .proposal-review), imprime só ela.
+   A geometria @page A4 15mm/16mm do bloco anterior é mantida. */
+@media print{
+ *{animation:none!important;transition:none!important}
+ .sidebar,.topbar,.mobile-dock,.menu-backdrop,.app-footer,.chat-notice,.modal-backdrop,.section-action,.list-controls,.inline-actions,.modal-actions,.auth-switch,.top-actions{display:none!important}
+ .workspace-main>.alert{display:none!important}
+ .primary,.secondary{display:none!important}
+ .content .alert button,.content td .text-action,.content input[type=file]{display:none!important}
+ .shell,.workspace-main{display:block!important;min-height:0!important;width:auto!important;margin:0!important;padding:0!important}
+ .content{max-width:none!important;width:auto!important;margin:0!important;padding:0!important}
+ .table-scroll{overflow:visible!important}
+ table{min-width:0!important;width:100%!important}
+ thead{display:table-header-group}
+ tr,.metric,.obligation-card,.news-card{break-inside:avoid;page-break-inside:avoid}
+ .panel,.metric{box-shadow:none!important}
+ /* Tela normal: desfaz o visibility:hidden dos blocos antigos e força
+    fundo claro/texto escuro (inclusive no tema escuro) para ler no papel. */
+ body:not(:has(.proposal-print-sheet)) *{visibility:visible!important}
+ body:not(:has(.proposal-print-sheet)){background:#fff!important}
+ body:not(:has(.proposal-print-sheet)) .content{color:#1d2939}
+ body:not(:has(.proposal-print-sheet)) .content :is(.panel,.metric,.obligation-card,.news-card,.tip,.note,.extraction-panel){background:#fff!important;border-color:#d8d8d2!important;box-shadow:none!important}
+ body:not(:has(.proposal-print-sheet)) .content :is(h1,h2,h3,h4,p,span,small,b,strong,td,th,label,li,a,summary){color:#1d2939!important}
+ body:not(:has(.proposal-print-sheet)) .content th{background:#f1f1ee!important}
+ body:not(:has(.proposal-print-sheet)) .content .metric.danger strong{color:#b3261e!important}
+ body:not(:has(.proposal-print-sheet)) .content :is(input,select,textarea){background:#fff!important;color:#1d2939!important;border-color:#c9c9c2!important}
+ body:not(:has(.proposal-print-sheet)) .two-columns{grid-template-columns:1fr!important}
+ body:not(:has(.proposal-print-sheet)) .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ /* Folha de proposta presente: só ela, sem os irmãos ocupando páginas. */
+ body:has(.proposal-print-sheet) .proposal-builder>*:not(:has(.proposal-print-sheet)){display:none!important}
+ body:has(.proposal-print-sheet) .proposal-review>*:not(.proposal-print-sheet){display:none!important}
+ body:has(.proposal-print-sheet) :is(.proposal-builder,.proposal-review){border:0!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}
+ body:has(.proposal-print-sheet) .proposal-print-sheet,body:has(.proposal-print-sheet) .proposal-print-sheet *{visibility:visible!important}
+}

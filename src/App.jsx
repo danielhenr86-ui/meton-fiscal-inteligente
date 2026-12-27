@@ -6,7 +6,7 @@ import CnaeIntelligence from './CnaeIntelligence';
 import TaxRegimeComparator from './TaxRegimeComparator';
 import ProposalPricing from './ProposalPricing';
 import ProposalBuilder from './ProposalBuilder';
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
 import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle,Sun,Moon,Search,Calculator,FileText} from 'lucide-react';
@@ -20,13 +20,28 @@ const entities=['companies','tasks','obligations','rules','audit_checklists','au
 const initialData=Object.fromEntries(entities.map(k=>[k,[]]));
 const sections={'tax-comparator':TaxRegimeComparator,'cnae-intelligence':CnaeIntelligence,'obligation-engine':ObligationEngine,compliance:DocumentCompliance,chat:TeamChat,fees:ClientFees,'proposal-pricing':ProposalPricing,proposals:ProposalBuilder,dashboard:Dashboard,companies:Companies,tasks:Tasks,obligations:Obligations,audits:Audits,certificates:Certificates,news:News,documents:Documents,rules:Rules,academy:Academy,reports:Reports,team:Team,profile:UserProfile};
 
+// Bloco 3 (bug 8): a trava de sessão única só encerra a sessão quando o
+// servidor confirma sessão inválida/substituída. Erro de rede, timeout ou
+// falha do servidor é transitório: mantém a sessão e tenta de novo no
+// próximo ciclo de verificação, sem mostrar "sessão substituída".
+function isInvalidSessionError(error){
+ if(!error)return false;
+ const code=String(error.code||''),message=String(error.message||'').toLowerCase();
+ return code==='PGRST301'||code==='401'||message.includes('jwt expired')||message.includes('invalid jwt')||message.includes('jwt is invalid')||message.includes('invalid claim')||message.includes('session not found')||message.includes('refresh token');
+}
 async function claimActiveSession(current){
- if(!current)return null;
+ if(!current)return{status:'invalid',session:null};
  let clientId='';
  try{clientId=localStorage.getItem('meton-client-instance')||'';if(!clientId){clientId=crypto.randomUUID();localStorage.setItem('meton-client-instance',clientId);}}catch{clientId=crypto.randomUUID();}
- const {data,error}=await supabase.rpc('claim_active_session',{_client_id:clientId});
- if(error||data!==true){await supabase.auth.signOut({scope:'local'});return null;}
- return current;
+ try{
+  const {data,error}=await supabase.rpc('claim_active_session',{_client_id:clientId});
+  if(error)return{status:isInvalidSessionError(error)?'invalid':'transient',session:current,error};
+  // data!==true: servidor respondeu que não há usuário/sessão válida no token.
+  if(data!==true)return{status:'invalid',session:current};
+  return{status:'ok',session:current};
+ }catch(error){
+  return{status:isInvalidSessionError(error)?'invalid':'transient',session:current,error};
+ }
 }
 function ThemeToggle({theme,toggle}){return <button type="button" className="theme-toggle icon-button" onClick={toggle} aria-label={theme==='dark'?'Ativar tema claro':'Ativar tema escuro'} title={theme==='dark'?'Tema claro':'Tema escuro'}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>}
 function Auth({onDone,theme,toggle}){
@@ -47,18 +62,77 @@ function Auth({onDone,theme,toggle}){
  <button className="primary" disabled={busy}>{busy?'Processando...':mode==='login'?'Entrar':mode==='signup'?'Criar conta':'Enviar instruções'}</button></form>
  <div className="auth-switch"><button onClick={()=>{changeMode(mode==='login'?'signup':'login');X('')}}>{mode==='login'?'Criar conta':'Voltar ao login'}</button><button onClick={()=>{changeMode('reset');X('')}}>Esqueci a senha</button></div></div></main>;
 }
+// Bloco 3 (bug 7): tela de definir nova senha ao voltar do link de recuperação.
+function PasswordReset({theme,toggle,ready,onDone,onCancel}){
+ const [password,P]=useState(''),[confirm,C]=useState(''),[busy,B]=useState(false),[error,X]=useState(''),[done,Done]=useState(false);
+ async function submit(e){
+  e.preventDefault();X('');
+  if(password.length<10){X('A nova senha precisa ter pelo menos 10 caracteres.');return;}
+  if(password!==confirm){X('As senhas não coincidem. Confira e tente novamente.');return;}
+  B(true);
+  try{
+   const{error}=await supabase.auth.updateUser({password});
+   if(error)throw error;
+   Done(true);
+  }catch(err){X(err.message||'Não foi possível definir a nova senha. O link pode ter expirado; solicite um novo na tela de login.');}
+  finally{B(false);}
+ }
+ return <main className="login-shell"><div className="login-aside"><div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div><h1>Controle contábil com rastreabilidade.</h1><p>Carteira de clientes, conformidade, prazos e trabalho técnico em uma única central.</p><div className="login-features"><span>Gestão de empresas</span><span>Revisão e evidências</span><span>Regras tributárias verificadas</span></div></div><div className="login-card"><div className="login-theme"><ThemeToggle theme={theme} toggle={toggle}/></div><span className="eyebrow">RECUPERAÇÃO DE ACESSO</span><h2>Definir nova senha</h2><p>Você chegou pelo link de recuperação enviado ao seu e-mail. Defina a nova senha para entrar na plataforma.</p>
+ {done?<><p className="alert good" role="status">Senha alterada com sucesso.</p><form onSubmit={e=>{e.preventDefault();onDone();}}><button className="primary">Entrar na plataforma</button></form></>
+ :!ready?<><p className="alert error" role="alert">Este link de recuperação é inválido ou já expirou. Volte ao login e solicite um novo link em “Esqueci a senha”.</p><form onSubmit={e=>{e.preventDefault();onCancel();}}><button className="primary">Voltar ao login</button></form></>
+ :<form onSubmit={submit}>
+ <label>Nova senha<input required minLength={10} type="password" value={password} onChange={e=>P(e.target.value)} autoComplete="new-password"/></label>
+ <label>Confirmar nova senha<input required minLength={10} type="password" value={confirm} onChange={e=>C(e.target.value)} autoComplete="new-password"/></label>
+ <p>A senha precisa ter pelo menos 10 caracteres, o mesmo mínimo exigido na troca em “Meu perfil”.</p>
+ {error&&<p className="alert error" role="alert">{error}</p>}
+ <button className="primary" disabled={busy}>{busy?'Salvando...':'Salvar nova senha'}</button></form>}
+ {!done&&ready&&<div className="auth-switch"><button type="button" onClick={onCancel}>Cancelar e voltar ao login</button></div>}
+ </div></main>;
+}
 export default function App(){
  const [theme,SetTheme]=useState(()=>{try{return localStorage.getItem('meton-theme')==='dark'?'dark':'light'}catch{return 'light'}});const toggle=()=>SetTheme(t=>t==='dark'?'light':'dark');useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('meton-theme',theme)}catch{}},[theme]);
- const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]);
+ const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]);const [sidebarCollapsed,SC]=useState(()=>localStorage.getItem('meton-sidebar-collapsed')==='1');const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState('dashboard'),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]),[recovery,Recovery]=useState(()=>{try{return /[#&](type=recovery|error_code=otp_expired)(&|$)/.test(window.location.hash)}catch{return false}});const recoveryRef=useRef(recovery),claimPendingRef=useRef(false),sessionNoticeRef=useRef(false),reloadSeqRef=useRef(0);function setRecovery(value){recoveryRef.current=value;Recovery(value);}
  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>N(current=>current===notice?'':current),10000);return()=>clearTimeout(timer)},[notice]);
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>X(current=>current===error?'':current),10000);return()=>clearTimeout(timer)},[error]);
  useEffect(()=>{
   if(!configured){AL(false);return;}
-  supabase.auth.getSession().then(async({data})=>{const active=await claimActiveSession(data.session);S(active);AL(false);if(data.session&&!active)X('Sua sessão foi substituída por outro navegador ou dispositivo. Entre novamente se necessário.');}).catch(e=>{X(e.message);AL(false)});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,current)=>{if(event==='SIGNED_OUT'){S(null);AL(false);return;}if(event==='SIGNED_IN'||event==='INITIAL_SESSION'){setTimeout(async()=>{const active=await claimActiveSession(current);S(active);AL(false);if(current&&!active)X('Sua sessão foi substituída por outro navegador ou dispositivo.');},0);}else if(current){S(current);AL(false);}});
+  async function applySession(current){
+   if(!current){S(null);AL(false);return;}
+   // Recuperação de senha: não reivindica a trava nem entra no app antes de
+   // definir a nova senha (a tela de redefinição bloqueia a renderização).
+   if(recoveryRef.current){S(current);AL(false);return;}
+   const result=await claimActiveSession(current);
+   if(result.status==='invalid'){claimPendingRef.current=false;await supabase.auth.signOut({scope:'local'});S(null);AL(false);X('Sua sessão foi substituída por outro navegador ou dispositivo. Entre novamente se necessário.');return;}
+   claimPendingRef.current=result.status==='transient';
+   if(result.status==='transient'&&!sessionNoticeRef.current){sessionNoticeRef.current=true;N('Não foi possível confirmar a trava de sessão única (rede ou servidor). Você continua conectado; tentaremos de novo automaticamente.');}
+   if(result.status==='ok')sessionNoticeRef.current=false;
+   S(current);AL(false);
+  }
+  supabase.auth.getSession().then(({data,error})=>{if(error&&!data?.session){AL(false);if(!recoveryRef.current)X('Falha ao verificar a sessão: '+(error.message||'erro desconhecido')+'. Recarregue a página.');return;}applySession(data.session);}).catch(e=>{AL(false);X((e&&e.message)||'Falha ao verificar a sessão. Recarregue a página.');});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,current)=>{
+   if(event==='PASSWORD_RECOVERY'){setRecovery(true);S(current);AL(false);return;}
+   if(event==='SIGNED_OUT'){claimPendingRef.current=false;sessionNoticeRef.current=false;S(null);AL(false);return;}
+   if(event==='SIGNED_IN'||event==='INITIAL_SESSION'){setTimeout(()=>applySession(current),0);}
+   else if(current){S(current);AL(false);}
+  });
   return()=>subscription.unsubscribe();
  },[]);
+ function clearRecoveryHash(){try{window.history.replaceState(null,'',window.location.pathname+window.location.search);}catch{}}
+ async function finishRecovery(){
+  clearRecoveryHash();setRecovery(false);
+  if(!session)return;
+  const result=await claimActiveSession(session);
+  if(result.status==='invalid'){claimPendingRef.current=false;await supabase.auth.signOut({scope:'local'});S(null);X('Sua sessão foi substituída por outro navegador ou dispositivo. Entre novamente se necessário.');return;}
+  claimPendingRef.current=result.status==='transient';
+  if(result.status==='transient'&&!sessionNoticeRef.current){sessionNoticeRef.current=true;N('Não foi possível confirmar a trava de sessão única (rede ou servidor). Você continua conectado; tentaremos de novo automaticamente.');}
+  if(result.status==='ok')sessionNoticeRef.current=false;
+ }
+ async function cancelRecovery(){
+  clearRecoveryHash();setRecovery(false);
+  await supabase.auth.signOut({scope:'local'});S(null);
+ }
  useEffect(()=>{
+  if(recovery)return;
   if(!session){M([]);Org('');D(initialData);DS('');Seen({});return;}
   let cancelled=false;
   (async()=>{
@@ -67,7 +141,7 @@ export default function App(){
    M(ms||[]);
    if(ms?.length){const ids=ms.map(x=>x.org_id);const {data:organizations,error:e}=await supabase.from('organizations').select('id,nome').in('id',ids);if(!cancelled){if(e)X(e.message);Orgs(organizations||[]);Org(old=>ids.includes(old)?old:ids[0]);}}
   })();return()=>{cancelled=true};
- },[session?.user.id]);
+ },[session?.user.id,recovery]);
  async function fetchEntity(t){
   // Bloco 1: paginação completa (antes .limit(1000) truncava a carteira em silêncio).
   // Ordena por id para páginas estáveis; se a tabela não tiver id, repete sem ordenação.
@@ -94,16 +168,44 @@ export default function App(){
  }
  async function reload(){
   if(!session||!org)return;
+  const seq=++reloadSeqRef.current;
   L(true);X('');
   const results=await Promise.all(entities.map(t=>fetchEntity(t).catch(error=>[t,[],error,false])));
+  if(seq!==reloadSeqRef.current)return; // resposta de carga anterior (ex.: outro escritório)
   const next={...initialData};const failures=[];const cut=[];
   for(const [t,rows,e,wasCut]of results){next[t]=rows;if(e)failures.push(t+': '+(e.message||'erro'));if(wasCut)cut.push(t);}
   TR(cut);
-  const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
+  const ids=memberships.map(m=>m.user_id);if(ids.length){const {data:profiles}=await supabase.from('profiles').select('id,nome,email,telefone,cargo,avatar_path').in('id',ids);next.profiles=profiles||[];}else next.profiles=[];next.currentUserId=session.user.id;if(seq!==reloadSeqRef.current)return;D(next);L(false);if(failures.length)X('Alguns módulos não foram carregados: '+failures.join(' | '));R(x=>x+1);
  }
- useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!session)return;const timer=setInterval(async()=>{const {data:valid,error}=await supabase.rpc('is_active_session');if(!error&&valid===false){await supabase.auth.signOut({scope:'local'});X('Sessão encerrada porque sua conta foi acessada em outro navegador ou dispositivo.');}},15000);return()=>clearInterval(timer)},[session?.user.id]);useEffect(()=>{if(!org||!session)return;const id=setInterval(()=>{if(!document.hidden)reload()},60000);return()=>clearInterval(id)},[org,session?.user.id]);
+ useEffect(()=>{if(org)reload()},[org]);useEffect(()=>{if(!session||recovery)return;const timer=setInterval(async()=>{
+  // Bug 8: erro transitório (rede/timeout/servidor) não desloga nem mostra
+  // "sessão substituída"; só resposta explícita de sessão inválida encerra.
+  if(claimPendingRef.current){
+   const result=await claimActiveSession(session);
+   if(result.status==='ok'){claimPendingRef.current=false;sessionNoticeRef.current=false;return;}
+   if(result.status==='invalid'){claimPendingRef.current=false;await supabase.auth.signOut({scope:'local'});X('Sua sessão foi substituída por outro navegador ou dispositivo. Entre novamente se necessário.');}
+   return;
+  }
+  const {data:valid,error}=await supabase.rpc('is_active_session').then(r=>r).catch(e=>({data:null,error:e}));
+  if(error){
+   if(isInvalidSessionError(error)){await supabase.auth.signOut({scope:'local'});X('Sua sessão expirou ou foi substituída. Entre novamente.');}
+   else if(!sessionNoticeRef.current){sessionNoticeRef.current=true;N('Falha temporária ao verificar a sessão única (rede ou servidor). Você continua conectado; tentaremos de novo automaticamente.');}
+   return;
+  }
+  sessionNoticeRef.current=false;
+  if(valid===false){await supabase.auth.signOut({scope:'local'});X('Sessão encerrada porque sua conta foi acessada em outro navegador ou dispositivo.');}
+ },15000);return()=>clearInterval(timer)},[session?.user.id,recovery]);useEffect(()=>{if(!org||!session)return;const id=setInterval(()=>{if(!document.hidden)reload()},60000);return()=>clearInterval(id)},[org,session?.user.id]);
  const [chatNotice,CN]=useState({scope:'',count:0}),[chatAudio,CA]=useState(null); async function enableChatSound(){try{if('Notification' in window){const permission=await Notification.requestPermission();if(permission==='granted'){N('Notificações do sistema ativadas.');}else N('Permita notificações nas configurações do dispositivo.');}const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Áudio indisponível');const ctx=chatAudio||new C();await ctx.resume();CA(ctx);N('Som do chat ativado.');}catch(e){X(e.message)}}const chatScope=org+':'+session?.user.id;const approved=memberships.some(m=>m.org_id===org&&m.approved);useEffect(()=>{if(!session||!org||!approved)return;let live=true;async function fetchTaskNotifications(){const {data,error}=await supabase.from('task_notifications').select('*').eq('org_id',org).order('created_at',{ascending:false}).limit(100);const {data:leg,error:legError}=await supabase.from('legislative_notifications').select('*').eq('org_id',org).eq('recipient_id',session.user.id).order('created_at',{ascending:false}).limit(100);if(!live)return;if(!error)TN(data||[]);else if(error.code!=='42P01')X('Falha ao carregar notificações de tarefas: '+error.message);if(!legError)LN(leg||[]);else if(legError.code!=='42P01')X('Falha ao carregar alertas normativos: '+legError.message);}fetchTaskNotifications();const timer=setInterval(()=>{if(!document.hidden)fetchTaskNotifications()},10000);const channel=supabase.channel('task-notifications:'+org+':'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:'task_notifications',filter:'recipient_id=eq.'+session.user.id},fetchTaskNotifications).subscribe();return()=>{live=false;clearInterval(timer);supabase.removeChannel(channel)}},[session?.user.id,org,approved]);
  useEffect(()=>{CN({scope:chatScope,count:0});if(!org||!session||!approved)return;let live=true,running=false;const key='meton-chat-seen:'+chatScope;let seenAt='',soundAt='';const soundKey='meton-chat-sound:'+chatScope;try{seenAt=localStorage.getItem(key)||'';soundAt=localStorage.getItem(soundKey)||seenAt}catch{};async function check(){if(running)return;running=true;try{let q=supabase.from('team_chat').select('id,created_at',{count:'exact'}).eq('org_id',org).neq('sender_id',session.user.id).order('created_at',{ascending:false}).limit(1);if(seenAt)q=q.gt('created_at',seenAt);const {data:messages,count,error}=await q;if(!live||error)return;if(messages?.length&&messages[0].created_at>soundAt&&'Notification' in window&&Notification.permission==='granted'&&'serviceWorker' in navigator){try{const reg=await navigator.serviceWorker.getRegistration();if(reg){await reg.showNotification('MetOn Fiscal — nova mensagem',{body:'Você recebeu uma mensagem no chat interno.',tag:'chat-'+messages[0].id,icon:'/icon.svg',silent:false});soundAt=messages[0].created_at;try{localStorage.setItem(soundKey,soundAt)}catch{}}}catch{}}if(messages?.length&&chatAudio?.state==='running'&&messages[0].created_at>soundAt){try{const t=chatAudio.currentTime,o=chatAudio.createOscillator(),g=chatAudio.createGain();o.type='sine';o.frequency.setValueAtTime(880,t);o.frequency.setValueAtTime(1175,t+.12);g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.28);o.connect(g);g.connect(chatAudio.destination);o.start(t);o.stop(t+.3);soundAt=messages[0].created_at;try{localStorage.setItem(soundKey,soundAt)}catch{}}catch{}}if(page==='chat'&&messages?.length){seenAt=messages[0].created_at;try{localStorage.setItem(key,seenAt)}catch{}CN({scope:chatScope,count:0});}else CN({scope:chatScope,count:count||0});}finally{running=false}}check();const timer=setInterval(check,5000);return()=>{live=false;clearInterval(timer)}},[chatScope,page,approved,chatAudio]);const chatUnread=chatNotice.scope===chatScope?chatNotice.count:0;
+ function switchOrg(nextOrg){
+  if(!nextOrg||nextOrg===org)return;
+  // Bug 9: troca de escritório sem misturar estado do anterior. Limpa dados,
+  // notificações, alertas derivados/modal e avisos; a área de conteúdo
+  // remonta pela key org+page, zerando filtros/seleções locais das telas.
+  reloadSeqRef.current++;
+  D(initialData);TN([]);LN([]);DS('');Seen({});NT('unread');TR([]);X('');N('');Mobile(false);CN({scope:'',count:0});
+  Org(nextOrg);
+ }
  const role=memberships.find(m=>m.org_id===org)?.role||'analista';
  const canWrite=role==='admin'||role==='analista';
  const m1Enabled=org==='259227ed-aa52-472e-a30d-f76a35719e6d'&&role==='admin'&&approved;
@@ -120,13 +222,14 @@ export default function App(){
  useEffect(()=>{if(role!=='admin'||!approved||!feeAudio||!feeSoundKey||document.hidden)return;const key='meton-fee-sound:'+scope+':'+now;try{if(localStorage.getItem(key)===feeSoundKey)return;}catch{};if(feeAudio.state!=='running')return;try{const t=feeAudio.currentTime;for(let i=0;i<2;i++){const o=feeAudio.createOscillator(),g=feeAudio.createGain();o.frequency.value=660+i*220;g.gain.setValueAtTime(0.12,t+i*.25);g.gain.exponentialRampToValueAtTime(.001,t+i*.25+.18);o.connect(g);g.connect(feeAudio.destination);o.start(t+i*.25);o.stop(t+i*.25+.2);}try{localStorage.setItem(key,feeSoundKey)}catch{}}catch{}},[feeAudio,feeSoundKey,scope,now,role,approved]);
  if(!configured)return <div className="setup"><div className="brand"><span className="brand-mark">M</span> METON FISCAL</div><h1>Configuração do banco pendente</h1><p>O código foi migrado, mas ainda não existe um Supabase independente configurado para este ambiente.</p><p>Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> na Vercel para habilitar a autenticação.</p></div>;
  if(authLoading)return <div className="loading-screen">Iniciando MetOn Fiscal...</div>;
+ if(recovery)return <PasswordReset theme={theme} toggle={toggle} ready={Boolean(session)} onDone={finishRecovery} onCancel={cancelRecovery}/>;
  if(!session)return <Auth onDone={()=>{}} theme={theme} toggle={toggle}/>;
  if(memberships.length&&memberships.every(m=>!m.approved))return <div className="setup"><h2>Cadastro aguardando aprovação</h2><p>Você já está vinculado ao Meu escritório Meton. Aguarde a liberação do administrador.</p><button onClick={()=>window.location.reload()}>Verificar liberação</button><button onClick={()=>supabase.auth.signOut()}>Sair</button></div>;
  if(!org)return <div className="setup"><h2>Escritório não encontrado</h2><p>A autenticação foi concluída, mas seu usuário não possui organização vinculada. Confira se a migração e o gatilho de criação de conta foram instalados no banco.</p>{error&&<p className="alert error">{error}</p>}<button onClick={()=>supabase.auth.signOut()}>Sair</button></div>;
  return <div className={'shell meton-v2 '+(sidebarCollapsed?'sidebar-collapsed':'')}>
   <aside className={'sidebar '+(mobile?'opened':'')} aria-label="Navegação principal">
    <div className="brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b><small>INTELIGENTE</small></span></div>
-   <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>Org(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
+   <div className="workspace"><span>ESCRITÓRIO</span><select value={org} onChange={e=>switchOrg(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
    <nav className="sidebar-nav">{navGroups.filter(([group])=>group!=='PROPOSTAS'||m1Enabled).map(([group,ids])=><details className="nav-group" key={group} open={ids.includes(page)}><summary>{group}</summary>{ids.map(id=>{const item=nav.find(x=>x[0]===id);if(!item)return null;const [key,label,Icon]=item;return <button key={key} className={'nav-link '+(page===key?'selected':'')} onClick={()=>{Page(key);Mobile(false)}}><Icon size={18}/><span>{label}</span>{key==='chat'&&chatUnread>0&&<small className="nav-counter">{chatUnread>99?'99+':chatUnread}</small>}{key==='notifications'&&unread>0&&<small className="nav-counter">{unread}</small>}{key==='tasks'&&overdue>0&&<small className="nav-counter">{overdue}</small>}</button>})}</details>)}</nav>
    <div className="sidebar-footer"><span className="role">{role.toUpperCase()}</span><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Encerrar sessão</button></div>
   </aside>
@@ -138,7 +241,7 @@ export default function App(){
    {notice&&<div className="alert good withclose" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>N('')}>×</button></div>}
    {chatUnread>0&&page!=='chat'&&<div className="chat-notice" role="status"><button className="secondary" onClick={()=>Page('chat')}><MessageCircle size={17}/> {chatUnread===1?'Nova mensagem no chat':chatUnread+' novas mensagens'}</button></div>}
    {page==='chat'&&approved&&<div className="chat-notice"><button className="secondary" onClick={enableChatSound}><Bell size={16}/> {chatAudio?'Configurar notificações do chat':'Ativar notificações do chat'}</button></div>}
-   <div className="content">{page==='notifications'?<div className="panel"><h2>Central de notificações</h2>{role==='admin'&&approved&&<button className="secondary" onClick={enableFeeSound}><Bell size={16}/> {feeAudio?'Reativar som de honorários':'Ativar som de honorários'}</button>}<div className="inline-actions"><button className={notificationTab==='unread'?'primary':'secondary'} onClick={()=>NT('unread')}>Não lidas ({unread})</button><button className={notificationTab==='history'?'primary':'secondary'} onClick={()=>NT('history')}>Histórico ({history.length})</button></div>{notificationTab==='unread'&&pendingLegislativeNotifications.map(n=><div key={'leg-'+n.id} className={'alert '+(n.importance==='critica'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Fonte: {n.source_url||'Publicação normativa'} · {new Date(n.created_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}<button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('legislative_notifications').update({read_at:stamp}).eq('id',n.id);LN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&pendingTaskNotifications.map(n=><div key={n.id} className={'alert '+(n.priority==='alta'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Recebida em {new Date(n.created_at).toLocaleString('pt-BR')}</small><button onClick={async()=>{await supabase.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));Page('tasks')}}>Abrir tarefa</button><button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('task_notifications').update({read_at:stamp}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&activeAlerts.map(t=><div key={t.key} className={'alert '+(t.urgent?'error':'good')}><b>{t.label}</b> — {t.titulo} · {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'} <button onClick={()=>{markRead(t);Page(t.kind==='fee'?'fees':'tasks')}}>{t.kind==='fee'?'Abrir honorários':'Abrir agenda'}</button><button onClick={()=>markRead(t)}>Marcar como lida</button></div>)}{notificationTab==='unread'&&!activeAlerts.length&&!pendingTaskNotifications.length&&!pendingLegislativeNotifications.length&&<p>Nenhuma notificação pendente.</p>}{notificationTab==='history'&&legislativeNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={'leg-h-'+n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}</div>)}{notificationTab==='history'&&taskNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&history.map(t=><div className="panel" key={t.key}><b>{t.label}</b><p>{t.titulo} · {t.company}</p><small>Lida em {new Date(t.readAt).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&!history.length&&!taskNotifications.some(n=>n.read_at)&&!legislativeNotifications.some(n=>n.read_at)&&<p>Nenhuma notificação no histórico.</p>}</div>:<View {...content}/>}</div>{critical.length>0&&dismissed!==scope&&<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true"><header><h3>Alertas prioritários · {critical.length}</h3></header><div className="knowledge">{critical.slice(0,10).map(t=><div className="alert error" key={t.key}><b>{t.label}</b><p>{t.titulo} — {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'}</p></div>)}<button className="primary" onClick={()=>{DS(scope);Page('notifications')}}>Ver central de notificações</button> <button className="secondary" onClick={()=>DS(scope)}>Fechar aviso</button></div></section></div>}
+   <div className="content page-enter" key={org+':'+page}>{page==='notifications'?<div className="panel"><h2>Central de notificações</h2>{role==='admin'&&approved&&<button className="secondary" onClick={enableFeeSound}><Bell size={16}/> {feeAudio?'Reativar som de honorários':'Ativar som de honorários'}</button>}<div className="inline-actions"><button className={notificationTab==='unread'?'primary':'secondary'} onClick={()=>NT('unread')}>Não lidas ({unread})</button><button className={notificationTab==='history'?'primary':'secondary'} onClick={()=>NT('history')}>Histórico ({history.length})</button></div>{notificationTab==='unread'&&pendingLegislativeNotifications.map(n=><div key={'leg-'+n.id} className={'alert '+(n.importance==='critica'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Fonte: {n.source_url||'Publicação normativa'} · {new Date(n.created_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}<button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('legislative_notifications').update({read_at:stamp}).eq('id',n.id);LN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&pendingTaskNotifications.map(n=><div key={n.id} className={'alert '+(n.priority==='alta'?'error':'good')}><b>{n.title}</b><p>{n.message}</p><small>Recebida em {new Date(n.created_at).toLocaleString('pt-BR')}</small><button onClick={async()=>{await supabase.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));Page('tasks')}}>Abrir tarefa</button><button onClick={async()=>{const stamp=new Date().toISOString();await supabase.from('task_notifications').update({read_at:stamp}).eq('id',n.id);TN(old=>old.map(x=>x.id===n.id?{...x,read_at:stamp}:x))}}>Marcar como lida</button></div>)}{notificationTab==='unread'&&activeAlerts.map(t=><div key={t.key} className={'alert '+(t.urgent?'error':'good')}><b>{t.label}</b> — {t.titulo} · {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'} <button onClick={()=>{markRead(t);Page(t.kind==='fee'?'fees':'tasks')}}>{t.kind==='fee'?'Abrir honorários':'Abrir agenda'}</button><button onClick={()=>markRead(t)}>Marcar como lida</button></div>)}{notificationTab==='unread'&&!activeAlerts.length&&!pendingTaskNotifications.length&&!pendingLegislativeNotifications.length&&<p>Nenhuma notificação pendente.</p>}{notificationTab==='history'&&legislativeNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={'leg-h-'+n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small>{n.source_url&&<a href={n.source_url} target="_blank" rel="noreferrer">Abrir publicação</a>}</div>)}{notificationTab==='history'&&taskNotifications.filter(n=>n.read_at).map(n=><div className="panel" key={n.id}><b>{n.title}</b><p>{n.message}</p><small>Lida em {new Date(n.read_at).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&history.map(t=><div className="panel" key={t.key}><b>{t.label}</b><p>{t.titulo} · {t.company}</p><small>Lida em {new Date(t.readAt).toLocaleString('pt-BR')}</small></div>)}{notificationTab==='history'&&!history.length&&!taskNotifications.some(n=>n.read_at)&&!legislativeNotifications.some(n=>n.read_at)&&<p>Nenhuma notificação no histórico.</p>}</div>:<View {...content}/>}</div>{critical.length>0&&dismissed!==scope&&<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true"><header><h3>Alertas prioritários · {critical.length}</h3></header><div className="knowledge">{critical.slice(0,10).map(t=><div className="alert error" key={t.key}><b>{t.label}</b><p>{t.titulo} — {data.companies.find(c=>c.id===t.company_id)?.razao_social||'Escritório'}</p></div>)}<button className="primary" onClick={()=>{DS(scope);Page('notifications')}}>Ver central de notificações</button> <button className="secondary" onClick={()=>DS(scope)}>Fechar aviso</button></div></section></div>}
    <nav className="mobile-dock" aria-label="Atalhos móveis">{[["dashboard","Início",LayoutDashboard],["companies","Empresas",Building2],["tasks","Tarefas",CalendarDays],["chat","Chat",MessageCircle],["more","Mais",Menu]].map(([id,label,Icon])=><button key={id} aria-current={page===id?"page":undefined} onClick={()=>id==="more"?Mobile(true):Page(id)}><Icon size={21}/><span>{label}</span>{id==="chat"&&chatUnread>0&&<small>{chatUnread>99?"99+":chatUnread}</small>}</button>)}</nav><footer className="app-footer">MetOn Fiscal Inteligente · Uso interno</footer>
   </main>
  </div>;
