@@ -1,3 +1,5 @@
+> **Documento histórico de 27/11/2026, superado.** O Supabase está conectado e em produção, e o app evoluiu muito além do descrito aqui. Status atual: `README.md`.
+
 # MetOn Fiscal Inteligente — situação da migração
 
 Data de referência: 27/11/2026.

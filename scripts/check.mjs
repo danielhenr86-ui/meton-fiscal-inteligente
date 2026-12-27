@@ -12,3 +12,22 @@ if(!d.includes("import './proposal-print-abnt.css'")){console.error('Missing A4 
 for(const token of ['size: A4 portrait','margin: 30mm 20mm 20mm 30mm','line-height: 1.5','orphans: 3','widows: 3']){if(!a.includes(token)){console.error('Missing print standard:',token);process.exit(1)}}
 for(const token of ['size: A4 portrait','margin: 15mm 16mm','.proposal-print-sheet','position: static !important','padding: 0 !important']){if(!c.includes(token)){console.error('Missing consistent pagination rule:',token);process.exit(1)}}
 console.log('MetOn CRM and M1 commercial proposal checks passed.');
+
+// Bloco 2: varredura de segredos em todo o código e artefatos de reprodução.
+import{readdirSync,existsSync}from'node:fs';import{join}from'node:path';
+const walk=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(dir,e.name)):[join(dir,e.name)]);
+const secretPatterns=[/sb_secret_[A-Za-z0-9_-]{10,}/,/-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/,/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/];
+for(const file of[...walk('src'),...walk('supabase/functions'),...walk('scripts')]){
+  if(file.endsWith('check.mjs'))continue;
+  const content=readFileSync(file,'utf8');
+  if(file.startsWith('src/')){for(const value of bad){if(content.includes(value)){console.error('Potential secret usage:',value,'in',file);process.exit(1)}}}
+  for(const pattern of secretPatterns){if(pattern.test(content)){console.error('Potential secret format in',file);process.exit(1)}}
+}
+if(!existsSync('package-lock.json')){console.error('Missing package-lock.json');process.exit(1)}
+const supaConfig=readFileSync('supabase/config.toml','utf8');
+for(const fn of['invite-team-member','validate-and-upload-proposal-pdf','sync-simples-news','sync-receita-agenda','expire-proposal-documents']){if(!supaConfig.includes('[functions.'+fn+']')){console.error('Missing function in supabase/config.toml:',fn);process.exit(1)}}
+const vercel=readFileSync('vercel.json','utf8');
+for(const header of['Content-Security-Policy','Strict-Transport-Security','X-Content-Type-Options']){if(!vercel.includes(header)){console.error('Missing security header in vercel.json:',header);process.exit(1)}}
+const gitignore=readFileSync('.gitignore','utf8');
+for(const pattern of['*.pem','*.p12','*.key']){if(!gitignore.includes(pattern)){console.error('Missing certificate pattern in .gitignore:',pattern);process.exit(1)}}
+console.log('Bloco 2 reproduction checks passed.');

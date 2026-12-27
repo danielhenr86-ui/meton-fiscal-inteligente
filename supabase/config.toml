@@ -1,0 +1,25 @@
+# MetOn Fiscal Inteligente — configuração local/CLI do Supabase.
+# project_id é o nome local do projeto (não é o ref remoto nem segredo).
+# O vínculo com o projeto remoto é feito via `supabase link`, fora deste arquivo.
+# verify_jwt conferido no projeto de produção em 27/12/2026: todas true.
+# expire-proposal-documents deve virar false junto com a migration
+# 20261227020000_retencao_pdf_rpc_e_cron.sql (autenticação pelo header
+# x-retention-secret); até lá, este arquivo registra o estado real.
+# Sem seções [auth]/[api]/[storage] de propósito: config push aplicaria
+# valores no projeto real; versionar só copiando do painel, nunca chutando.
+project_id = "meton-fiscal-inteligente"
+
+[functions.invite-team-member]
+verify_jwt = true
+
+[functions.validate-and-upload-proposal-pdf]
+verify_jwt = true
+
+[functions.sync-simples-news]
+verify_jwt = true
+
+[functions.sync-receita-agenda]
+verify_jwt = true
+
+[functions.expire-proposal-documents]
+verify_jwt = true
