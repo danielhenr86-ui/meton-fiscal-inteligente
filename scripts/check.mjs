@@ -97,3 +97,27 @@ for(const token of ['--ds-primary','--ds-surface','--ds-nav','[role=tablist]','.
   if(!c.includes(token)){console.error('Missing design system piece:',token);process.exit(1)}
 }
 console.log('Bloco 7 commercial cycle and design system checks passed.');
+
+// Bloco 8: painel gerencial + reforma 2027 por cliente.
+const painel=readFileSync('src/ManagementPanel.jsx','utf8'),gestao=readFileSync('src/management.js','utf8');
+for(const token of ['managementSummary','feeVsEffort','reformExposure','reformSimulation','reformClientSummary','reform_client_plans']){
+  if(!painel.includes(token)){console.error('Missing Bloco 8 panel piece:',token);process.exit(1)}
+}
+for(const token of ['monthlyEquivalent','receivedByMonth','overdueByOwner','REFORM_CHECKLIST','inventoryCredit','0.0925']){
+  if(!gestao.includes(token)){console.error('Missing Bloco 8 logic piece:',token);process.exit(1)}
+}
+if(!s.includes('reports:ManagementPanel')||!s.includes("'reform_client_plans'")){
+  console.error('Management panel must be wired as reports with optional entity');process.exit(1)
+}
+const migracao8=readFileSync('supabase/migrations/20261227080000_bloco8_painel_reforma.sql','utf8');
+for(const token of ['reform_client_plans','unique (org_id, company_id)','private.can_write','private.is_member']){
+  if(!migracao8.includes(token)){console.error('Missing Bloco 8 migration piece:',token);process.exit(1)}
+}
+if(/grant[^;]*on table public\.reform_client_plans to anon/i.test(migracao8)
+  ||/create policy[^;]*to anon/i.test(migracao8)){
+  console.error('Bloco 8 must not grant anon on reform_client_plans');process.exit(1)
+}
+for(const token of ['.mgmt-bar','.mgmt-progress','.mgmt-check']){
+  if(!c.includes(token)){console.error('Missing Bloco 8 style piece:',token);process.exit(1)}
+}
+console.log('Bloco 8 management panel and reform checks passed.');

@@ -1017,3 +1017,32 @@ html[data-theme=dark] .mobile-dock{background:var(--ds-surface);border-color:var
 .sidebar-collapsed .sidebar .nav-link{justify-content:center;padding:10px 0}
 .fee-tabs{margin:0}
 .list-controls .coleta-tabs{align-self:center}
+
+/* Bloco 8: painel gerencial + reforma 2027 (design system do Bloco 7).
+   Gráficos nascem com entrada animada (meton-bar-enter já existe);
+   número, prazo e tabela não animam. */
+.mgmt-metric{transition:transform .18s ease,box-shadow .18s ease}
+.mgmt-metric:hover{transform:translateY(-2px);box-shadow:var(--ds-shadow-lift)}
+.mgmt-metric.danger strong{color:var(--ds-danger)}
+.mgmt-bar{background:var(--ds-primary)}
+.mgmt-bar-danger{background:var(--ds-danger)}
+.mgmt-progress{height:8px;border-radius:100px;background:var(--ds-surface-3);overflow:hidden;min-width:90px}
+.mgmt-progress>div{height:100%;border-radius:100px;background:var(--ds-primary);transition:width .55s ease-out}
+.mgmt-progress.big{height:12px;margin-bottom:6px}
+.mgmt-selected td{background:var(--ds-accent-soft)}
+.mgmt-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.mgmt-check{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);margin-bottom:8px;background:var(--ds-surface-2);animation:meton-card-enter .34s ease-out backwards}
+.mgmt-check input{margin-top:2px;accent-color:var(--ds-primary)}
+.mgmt-sim{border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);background:var(--ds-surface-2);padding:12px 14px;margin-top:10px}
+.mgmt-summary{margin-top:14px}
+.mgmt-summary pre{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--ds-surface-2);border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);padding:12px 14px}
+.pill.ok{background:var(--ds-success-bg);color:var(--ds-success)}
+.pill.atencao{background:var(--ds-warning-bg);color:var(--ds-warning)}
+.pill.perigo{background:var(--ds-danger-bg);color:var(--ds-danger)}
+@media(max-width:900px){.mgmt-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){
+  .mgmt-metric,.mgmt-progress>div{transition:none!important}
+  .mgmt-metric:hover{transform:none}
+  .mgmt-check{animation:none!important}
+}
+@media print{.mgmt-check{animation:none!important}}

@@ -8,7 +8,7 @@ React 19 + Vite 7 (SPA sem roteador, navegação por estado), Supabase (Auth, Po
 
 ## Módulos
 
-Painel, Notificações e Chat interno; Empresas (com quadro societário e dossiê), Certidões, Honorários e serviços; Precificação e Compor proposta (módulo mais maduro: tabela versionada, cálculo auditável, PDF A4, validade de 10 dias); Pendências e agenda, Motor de obrigações, Obrigações, Consulta CNAE (IBGE ao vivo), Comparar regimes, Auditoria, Legislação (sync Simples/agenda RFB via edge functions), Documentos, Compliance documental, Regras fiscais; Academia, Relatórios; Equipe e Meu perfil.
+Painel, Notificações e Chat interno; Empresas (com quadro societário e dossiê), Certidões, Honorários e serviços; Precificação e Compor proposta (módulo mais maduro: tabela versionada, cálculo auditável, PDF A4, validade de 10 dias); Pendências e agenda, Motor de obrigações, Obrigações, Consulta CNAE (IBGE ao vivo), Comparar regimes, Auditoria, Legislação (sync Simples/agenda RFB via edge functions), Documentos, Compliance documental, Regras fiscais; Academia, Painel gerencial (MRR, inadimplência, atrasos, entregas no prazo, honorário × esforço e reforma 2027 por cliente com exposição, inventário, simulação ilustrativa e checklist; exportações CSV/PDF); Equipe e Meu perfil.
 
 Ressalva honesta: o catálogo de obrigações e as regras fiscais são estrutura didática não homologada — sem regra verificada, nenhum vencimento definitivo é gerado. Ver `docs/PLANO_DE_HOMOLOGACAO.md`.
 
