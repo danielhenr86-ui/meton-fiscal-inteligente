@@ -31,3 +31,10 @@ for(const header of['Content-Security-Policy','Strict-Transport-Security','X-Con
 const gitignore=readFileSync('.gitignore','utf8');
 for(const pattern of['*.pem','*.p12','*.key']){if(!gitignore.includes(pattern)){console.error('Missing certificate pattern in .gitignore:',pattern);process.exit(1)}}
 console.log('Bloco 2 reproduction checks passed.');
+
+// Bloco 4: calendário fiscal presente e catálogo com fontes oficiais.
+const cal=readFileSync('src/fiscalCalendar.js','utf8'),cat=readFileSync('src/fiscalCatalog.js','utf8');
+for(const token of ['computeDueDate','alertTier','nationalHolidays','bankNonBusinessDays']){if(!cal.includes(token)){console.error('Missing fiscal calendar piece:',token);process.exit(1)}}
+for(const code of ['DAS-MEI','PGDAS-D','DCTFWEB','EFD-REINF','ESOCIAL','FGTS-DIGITAL','EFD-CONTRIB','ECD','ECF','MUN-ISS']){if(!cat.includes("codigo: '"+code+"'")){console.error('Missing catalog obligation:',code);process.exit(1)}}
+if((cat.match(/fonte_oficial_url: 'https:\/\//g)||[]).length<20){console.error('Catalog rules must carry official sources');process.exit(1)}
+console.log('Bloco 4 fiscal calendar checks passed.');

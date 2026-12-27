@@ -474,3 +474,39 @@ button.obligation-card:hover,.cnae-result:hover,.pricing-version:hover{transform
  body:has(.proposal-print-sheet) :is(.proposal-builder,.proposal-review){border:0!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}
  body:has(.proposal-print-sheet) .proposal-print-sheet,body:has(.proposal-print-sheet) .proposal-print-sheet *{visibility:visible!important}
 }
+
+/* Bloco 4 — calendário fiscal e catálogo homologável. Animações só de
+   entrada/hover (transform/opacity), stagger limitado nas células do
+   calendário e barra de progresso com transição de largura. Números,
+   prazos e tabelas não são animados; prefers-reduced-motion desliga. */
+@keyframes meton-cal-enter{from{opacity:0;transform:translateY(5px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.fiscal-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:12px}
+.fiscal-cal-head{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#72877d;text-align:center;padding:4px 0}
+.fiscal-cal-day{position:relative;min-height:52px;border:1px solid #e2ebe4;border-radius:10px;padding:6px 7px;background:#fbfdfb;animation:meton-cal-enter .3s ease-out backwards;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.fiscal-cal-day.has-items:hover{transform:translateY(-2px);box-shadow:0 7px 18px rgba(0,0,0,.11);border-color:#26b47b}
+.fiscal-cal-day.empty{border:0;background:transparent;animation:none}
+.fiscal-cal-day.holiday{background:#f4f3e9}
+.fiscal-cal-day.today{border-color:#1d9c69;box-shadow:inset 0 0 0 1px #1d9c69}
+.fiscal-cal-num{font-size:12px;font-weight:750;color:#385447}
+.fiscal-cal-day.holiday .fiscal-cal-num{color:#8c782e}
+.fiscal-cal-day small{display:block;font-size:10px;color:#72877d;margin-top:2px}
+.fiscal-cal-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#1d9c69;margin:4px 3px 0 0;vertical-align:top}
+.fiscal-cal-dot.tier-d5{background:#d9a62e}
+.fiscal-cal-dot.tier-d2{background:#e07b2a}
+.fiscal-cal-dot.tier-d0,.fiscal-cal-dot.tier-vencida{background:#c0392b}
+.fiscal-cal-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:11px;color:#607a6b}
+.fiscal-cal-legend .fiscal-cal-dot{margin-top:1px}
+.catalog-progress{height:8px;border-radius:100px;background:#e4eae6;overflow:hidden;margin:12px 0}
+.catalog-progress>div{height:100%;border-radius:100px;background:linear-gradient(90deg,#1d9c69,#38d496);transition:width .55s ease}
+.fiscal-catalog-panel .inline-actions{margin-top:4px}
+html[data-theme=dark] .fiscal-cal-day{background:#2c2e30;border-color:#494b4c}
+html[data-theme=dark] .fiscal-cal-day.holiday{background:#393630}
+html[data-theme=dark] .fiscal-cal-num{color:#d9e9df}
+html[data-theme=dark] .catalog-progress{background:#383a3c}
+@media(max-width:630px){.fiscal-cal-day{min-height:42px;padding:4px 5px}.fiscal-cal-num{font-size:11px}}
+@media(prefers-reduced-motion:reduce){
+ .fiscal-cal-day{animation:none!important}
+ .fiscal-cal-day.has-items:hover{transform:none!important}
+ .catalog-progress>div{transition:none!important}
+}
+@media print{.fiscal-cal-day{animation:none!important;break-inside:avoid}}
