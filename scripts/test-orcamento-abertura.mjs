@@ -124,3 +124,47 @@ ok('frase motivadora rotativa, sem repetir a anterior',()=>{
   assert.notEqual(nextMotivationalPhrase(atual),atual);}
  assert.ok(MOTIVATIONAL_PHRASES.every(f=>f.length<=90));});
 console.log('total com v3: '+n+' testes passaram.');
+
+// ---------- v4: descrição automática por CNAE + secundárias dinâmicas ----------
+const {applyCnaeLookup,formatCnae,lookupCnae,normalizeSecondaryList,secondaryLine}=await import('../src/budgetProposal.js');
+ok('CNAE só pelo número: com/sem pontuação preenche descrição oficial',()=>{
+ for(const codigo of ['8630-5/04','8630504','8630-5-04','8630 5 04']){
+  const r=lookupCnae(codigo);
+  assert.equal(r.found,true,codigo);
+  assert.equal(r.formatted,'8630-5/04');
+  assert.equal(r.descricao,'Atividade Odontológica');}
+ assert.equal(formatCnae('0111301'),'0111-3/01');
+ assert.equal(lookupCnae('4712100').descricao,'Comércio Varejista de Mercadorias em Geral, com Predominância de Produtos Alimentícios — Minimercados, Mercearias e Armazéns'.replace(' — ',' - '));});
+ok('CNAE inexistente/incompleto não inventa descrição',()=>{
+ const nf=lookupCnae('9999-9/99');
+ assert.equal(nf.found,false);assert.equal(nf.descricao,'');
+ assert.equal(lookupCnae('8630').incomplete,true);
+ assert.equal(lookupCnae('').descricao,'');
+ const w=validateBudget({tipo:'abertura',cliente:'X',cnaePrincipal:'9999-9/99',municipio:'Y',uf:'GO',honorarioServico:10,contadorNome:'A',contadorCrc:'B'},[]);
+ assert.ok(w.some(x=>x.includes('não encontrado na tabela oficial')));});
+ok('edição manual da descrição é preservada ao trocar o número',()=>{
+ const auto=applyCnaeLookup('','','8630504');
+ assert.equal(auto.descricao,'Atividade Odontológica');
+ const manual=applyCnaeLookup('Odontologia estética (texto meu)',auto.descricaoAuto,'8650003');
+ assert.equal(manual.descricao,'Odontologia estética (texto meu)');
+ assert.equal(manual.manual,true);
+ const trocou=applyCnaeLookup(auto.descricao,auto.descricaoAuto,'8650003');
+ assert.equal(trocou.descricao,'Atividades de Psicologia e Psicanálise');
+ const apagou=applyCnaeLookup(auto.descricao,auto.descricaoAuto,'9999999');
+ assert.equal(apagou.descricao,'');});
+ok('secundárias dinâmicas: lista, formato antigo e linha da proposta',()=>{
+ assert.deepEqual(blankForm().cnaesSecundarios,[]);
+ const lista=normalizeSecondaryList([{codigo:'8650003',descricao:'Atividades de Psicologia e Psicanálise',descricaoAuto:'Atividades de Psicologia e Psicanálise'}]);
+ assert.equal(secondaryLine(lista),'8650-0/03 — Atividades de Psicologia e Psicanálise');
+ const antiga=normalizeSecondaryList('8630-5/04, 4712-1/00');
+ assert.equal(antiga.length,2);
+ assert.equal(antiga[0].descricao,'Atividade Odontológica');
+ assert.ok(antiga[1].descricao.startsWith('Comércio Varejista'));
+ const c=buildContent({tipo:'abertura',cnaePrincipal:'8630-5/04',cnaeDescricao:'Atividade Odontológica',cnaesSecundarios:lista,regime:'Simples Nacional',funcionarios:'nao'});
+ assert.ok(c.obrigatoriedades.some(i=>i.includes('CNAEs secundários: 8650-0/03')));
+ assert.ok(c.obrigatoriedades.some(i=>i.includes('8630-5/04 — Atividade Odontológica')));});
+ok('formulário neutro: nenhuma descrição pré-definida',()=>{
+ const f=blankForm();
+ assert.equal(f.cnaeDescricao,'');assert.equal(f.cnaeDescricaoAuto,'');
+ assert.equal(secondaryLine(f.cnaesSecundarios),'');});
+console.log('total com v4: '+n+' testes passaram.');

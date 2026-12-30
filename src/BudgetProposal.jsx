@@ -1,11 +1,13 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen,RefreshCw,FilePlus2} from 'lucide-react';
-import {SERVICE_TYPES,METON_CONTACT_LINE,accountantText,benefitText,blankCosts,blankForm,buildContent,buildTimeline,commercialTerms,duplicateDraft,fatorR,nextMotivationalPhrase,referenceCosts,regimeComparison,totals,upsertDraft,validateBudget} from './budgetProposal';
+import {SERVICE_TYPES,METON_CONTACT_LINE,accountantText,applyCnaeLookup,benefitText,blankCosts,blankForm,buildContent,buildTimeline,commercialTerms,duplicateDraft,fatorR,formatCnae,lookupCnae,nextMotivationalPhrase,normalizeSecondaryList,referenceCosts,regimeComparison,secondaryLine,totals,upsertDraft,validateBudget} from './budgetProposal.js';
 const money=v=>Number(String(v??'').replace(',','.'))>0||v===0||v==='0'?Number(String(v).replace(',','.')).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'a informar';
 const moneyOrZero=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function BudgetProposal({org,canWrite,notify}){
  const key='meton-budget-draft-v3-'+(org||'local'); // v3: nasce limpo e neutro, sem valores pré-definidos
- const [form,setForm]=useState(()=>{try{const saved=JSON.parse(localStorage.getItem(key)||'{}').form;const f={...blankForm(),...(saved||{})};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;if(!f.fraseMotivadora)f.fraseMotivadora=nextMotivationalPhrase('');return f}catch{return blankForm()}});
+ const normalizeForm=f=>{const out={...blankForm(),...(f||{})};out.cnaesSecundarios=normalizeSecondaryList(out.cnaesSecundarios);
+   if(!out.contatoMeton)out.contatoMeton=METON_CONTACT_LINE;if(!out.fraseMotivadora)out.fraseMotivadora=nextMotivationalPhrase('');return out};
+ const [form,setForm]=useState(()=>{try{return normalizeForm(JSON.parse(localStorage.getItem(key)||'{}').form)}catch{return blankForm()}});
  const [costs,setCosts]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').costs||blankCosts(blankForm())}catch{return blankCosts(blankForm())}});
  const [extras,setExtras]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').extras||[]}catch{return[]}});
  const [touchedCosts,setTouchedCosts]=useState(false);
@@ -33,13 +35,32 @@ export default function BudgetProposal({org,canWrite,notify}){
        return blankCosts(next).map(r=>({...r,amount:typed[r.id]??''}))});
    return next;
  });
+ // CNAE: digitar só o número preenche a descrição oficial automaticamente
+ // (principal e secundárias), sem apagar descrição editada manualmente.
+ const setCnaePrincipal=value=>setForm(old=>{
+   const r=applyCnaeLookup(old.cnaeDescricao,old.cnaeDescricaoAuto,value);
+   const next={...old,cnaePrincipal:value,cnaeDescricao:r.descricao,cnaeDescricaoAuto:r.descricaoAuto};
+   setCosts(prev=>{const typed=Object.fromEntries(prev.map(row=>[row.id,row.amount]));
+     return blankCosts(next).map(row=>({...row,amount:typed[row.id]??''}))});
+   return next;
+ });
+ const setSecondary=(index,patch)=>setForm(old=>({...old,
+   cnaesSecundarios:normalizeSecondaryList(old.cnaesSecundarios).map((r,i)=>{
+     if(i!==index)return r;
+     if(patch.codigo!==undefined){const a=applyCnaeLookup(r.descricao,r.descricaoAuto,patch.codigo);
+       return{codigo:patch.codigo,descricao:a.descricao,descricaoAuto:a.descricaoAuto}}
+     return{...r,...patch};
+   })}));
+ const addSecondary=()=>setForm(old=>({...old,cnaesSecundarios:[...normalizeSecondaryList(old.cnaesSecundarios),{codigo:'',descricao:'',descricaoAuto:''}]}));
+ const removeSecondary=index=>setForm(old=>({...old,cnaesSecundarios:normalizeSecondaryList(old.cnaesSecundarios).filter((_,i)=>i!==index)}));
+ const cnaeLookup=useMemo(()=>lookupCnae(form.cnaePrincipal),[form.cnaePrincipal]);
  const setCost=(id,field,value)=>{setTouchedCosts(true);setCosts(old=>old.map(r=>r.id===id?{...r,[field]:value}:r))};
  const applyReference=()=>{setTouchedCosts(true);setCosts(referenceCosts(form));notify?.('Valores de referência aplicados como sugestão. Confira cada um na guia do órgão.')};
  const clear=()=>{const fresh=blankForm();fresh.fraseMotivadora=nextMotivationalPhrase(form.fraseMotivadora);setForm(fresh);setExtras([]);setTouchedCosts(false);setCosts(blankCosts(fresh));setDraftName('');notify?.('Nova proposta limpa, com frase nova.');};
  const saveDraft=()=>{const name=draftName.trim()||form.cliente.trim()||'Orçamento sem nome';
    const draft={id:crypto.randomUUID(),name,updatedAt:new Date().toISOString(),form,costs,extras};
    setDrafts(old=>upsertDraft(old,draft));notify?.('Rascunho salvo neste navegador: '+name);};
- const loadDraft=d=>{const f={...blankForm(),...d.form};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;if(!f.fraseMotivadora)f.fraseMotivadora=nextMotivationalPhrase('');setForm(f);setCosts(d.costs||blankCosts(d.form));setExtras(d.extras||[]);setTouchedCosts(true);setDraftName(d.name);notify?.('Rascunho aberto: '+d.name);};
+ const loadDraft=d=>{setForm(normalizeForm(d.form));setCosts(d.costs||blankCosts(d.form));setExtras(d.extras||[]);setTouchedCosts(true);setDraftName(d.name);notify?.('Rascunho aberto: '+d.name);};
  const exportJson=()=>{
   const blob=new Blob([JSON.stringify({form,costs,extras,content,total,validUntil},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -76,9 +97,12 @@ export default function BudgetProposal({org,canWrite,notify}){
       {['','MEI','ME — Microempresa','EPP — Empresa de Pequeno Porte','Demais'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
     <label className="field">Regime tributário pretendido<select value={form.regime} disabled={!canWrite} onChange={e=>set('regime',e.target.value)}>
       {['','Simples Nacional','Lucro Presumido','Lucro Real','MEI / Simei','A definir'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
-    {field('CNAE principal','cnaePrincipal',{placeholder:'0000-0/00'})}
-    {field('Descrição da atividade','cnaeDescricao',{placeholder:'Atividade principal exercida'})}
-    {field('CNAEs secundários','cnaesSecundarios',{placeholder:'Separados por vírgula'})}
+    <label className="field">CNAE principal<input value={form.cnaePrincipal} disabled={!canWrite}
+      placeholder="0000-0/00" inputMode="numeric" onChange={e=>setCnaePrincipal(e.target.value)}/>
+      <small>{cnaeLookup.found?'Descrição oficial (IBGE) preenchida automaticamente — editável ao lado.'
+        :cnaeLookup.digits.length===7?'CNAE não encontrado na tabela oficial: confira o número ou preencha a descrição manualmente.'
+        :'Digite só o número, com ou sem pontuação: a descrição é preenchida automaticamente.'}</small></label>
+    {field('Descrição da atividade principal','cnaeDescricao',{placeholder:'Preenchida pelo número do CNAE; editável'})}
     {field('Município','municipio')}{field('UF','uf',{maxLength:2})}
     {field('Nº de sócios','socios',{type:'number',min:0})}
     <label className="field">Funcionários<select value={form.funcionarios} disabled={!canWrite} onChange={e=>set('funcionarios',e.target.value)}>
@@ -88,6 +112,22 @@ export default function BudgetProposal({org,canWrite,notify}){
     {field('Mensalidade contábil (R$/mês, se houver)','mensalidade',{type:'number',min:0,step:'0.01'})}
     {field('Validade da proposta (dias)','validadeDias',{type:'number',min:1})}
    </div>
+   <div className="panel-title budget-subtitle"><div><h3>CNAEs secundários</h3>
+    <p className="muted">Adicione quantos forem necessários: digitar só o número preenche a descrição oficial automaticamente, editável.</p></div>
+    <button className="secondary" disabled={!canWrite} onClick={addSecondary}><Plus size={15}/> Adicionar CNAE secundário</button></div>
+   {normalizeSecondaryList(form.cnaesSecundarios).map((row,index)=>{
+     const look=lookupCnae(row.codigo);
+     return <div className="budget-secondary" key={index}>
+      <label className="field">CNAE secundário {index+1}<input value={row.codigo} disabled={!canWrite}
+        placeholder="0000-0/00" inputMode="numeric" onChange={e=>setSecondary(index,{codigo:e.target.value})}/>
+        <small>{look.found?'Descrição oficial (IBGE) preenchida automaticamente — editável.'
+          :look.digits.length===7?'Não encontrado na tabela oficial: confira o número ou preencha manualmente.'
+          :'Só o número, com ou sem pontuação.'}</small></label>
+      <label className="field">Descrição da atividade secundária<input value={row.descricao} disabled={!canWrite}
+        placeholder="Preenchida pelo número do CNAE; editável" onChange={e=>setSecondary(index,{descricao:e.target.value})}/></label>
+      <button className="icon-button" aria-label={'Remover CNAE secundário '+(index+1)} disabled={!canWrite}
+        onClick={()=>removeSecondary(index)}><Trash2 size={16}/></button>
+     </div>})}
    <div className="panel-title budget-subtitle"><div><h3>Fator R e comparativo de regimes</h3>
     <p className="muted">Para atividades sujeitas ao Fator R, o pró-labore mínimo de 28% é calculado do faturamento estimado.</p></div></div>
    <div className="form-grid budget-grid">
@@ -181,11 +221,12 @@ export default function BudgetProposal({org,canWrite,notify}){
    <div className="budget-benefit"><h4>O que você ganha com este serviço</h4><p>{benefit}</p>
      {form.fraseMotivadora&&<p className="budget-phrase">“{form.fraseMotivadora}”</p>}</div>
    {(()=>{const parts=[form.natureza,form.porte,form.regime,
-     form.cnaePrincipal?'CNAE '+form.cnaePrincipal+(form.cnaeDescricao?' — '+form.cnaeDescricao:''):'',
+     form.cnaePrincipal?'CNAE '+formatCnae(form.cnaePrincipal)+(form.cnaeDescricao?' — '+form.cnaeDescricao:''):'',
      [form.municipio,form.uf].filter(Boolean).join('/'),
      form.socios?form.socios+' sócio(s)':'',
      form.funcionarios==='sim'?'com funcionários':form.funcionarios==='nao'?'sem funcionários':''].filter(Boolean);
-     return parts.length>0&&<p className="budget-structure">{parts.join(' · ')}</p>})()}
+     return parts.length>0&&<p className="budget-structure">{parts.join(' · ')}
+       {secondaryLine(form.cnaesSecundarios)&&<><br/>CNAEs secundários: {secondaryLine(form.cnaesSecundarios)}</>}</p>})()}
    <h4>Linha do tempo — como o serviço avança</h4>
    <ol className="budget-timeline">{timeline.map((step,i)=><li key={step.titulo+i}>
      <span className="budget-step-dot" aria-hidden="true">{i+1}</span>

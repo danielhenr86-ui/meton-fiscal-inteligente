@@ -1319,3 +1319,65 @@ html[data-theme=dark] .dq-filters select,html[data-theme=dark] .dq-filters input
   body.printing-budget .budget-timeline p{font-size:9px;line-height:1.25}
   body.printing-budget .budget-table td{padding:1.5px 6px}
 }
+
+/* Orçamento v4: CNAEs secundários dinâmicos + impressão em 1 página */
+.budget-secondary{display:grid;grid-template-columns:220px 1fr auto;gap:12px;align-items:start;
+  background:var(--ds-surface-2);border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);
+  padding:12px 14px;margin-top:10px}
+.budget-secondary .icon-button{margin-top:22px}
+@media(max-width:700px){.budget-secondary{grid-template-columns:1fr}}
+@media print{
+  @page budget{size:A4 portrait;margin:8mm}
+  body.printing-budget .budget-print{font-size:9px;line-height:1.28}
+  body.printing-budget .budget-print-head{padding-bottom:4px;margin-bottom:5px}
+  body.printing-budget .budget-print-head h3{font-size:13.5px}
+  body.printing-budget .budget-print-head p{font-size:9.5px}
+  body.printing-budget .budget-valid small{font-size:8.5px}
+  body.printing-budget .budget-benefit{padding:5px 8px;margin-bottom:5px}
+  body.printing-budget .budget-benefit h4{font-size:9.5px;margin-bottom:1px}
+  body.printing-budget .budget-benefit p{font-size:9px;line-height:1.28}
+  body.printing-budget .budget-structure{padding:4px 7px;margin:0 0 3px;font-size:9.5px;line-height:1.3}
+  body.printing-budget .budget-print>h4{font-size:9.5px;margin:5px 0 2px}
+  body.printing-budget .budget-timeline{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin:1px 0}
+  body.printing-budget .budget-timeline:before{display:none}
+  body.printing-budget .budget-timeline li{gap:7px;padding:1.5px 0}
+  body.printing-budget .budget-step-dot{width:14px;height:14px;font-size:8px}
+  body.printing-budget .budget-timeline b{font-size:9px}
+  body.printing-budget .budget-timeline p{font-size:8.5px;line-height:1.22}
+  body.printing-budget .budget-owner{font-size:7.5px;padding:0 5px;margin-left:5px}
+  body.printing-budget .budget-obligations{gap:8px;margin-top:3px}
+  body.printing-budget .budget-obligation{padding:5px 7px}
+  body.printing-budget .budget-obligation h4{font-size:9.5px;margin-bottom:2px}
+  body.printing-budget .budget-obligation-sub{margin-top:5px!important}
+  body.printing-budget .budget-obligation-note{display:none}
+  body.printing-budget .budget-obligation ul,body.printing-budget .budget-sections ul{font-size:8.5px;line-height:1.22;padding-left:12px}
+  body.printing-budget .budget-fator-line{margin:4px 0 0;font-size:9px;line-height:1.28}
+  body.printing-budget .budget-table{font-size:9px}
+  body.printing-budget .budget-table th{padding:2.5px 5px;font-size:8px}
+  body.printing-budget .budget-table td{padding:1.2px 5px}
+  body.printing-budget .budget-total td{font-size:10.5px}
+  body.printing-budget .budget-sections{gap:1px 18px}
+  body.printing-budget .budget-sections h4{font-size:9.5px;margin:4px 0 1px}
+  body.printing-budget .budget-accountant{padding:5px 7px;margin-top:5px}
+  body.printing-budget .budget-accountant h4{font-size:9.5px;margin-bottom:1px}
+  body.printing-budget .budget-accountant p{font-size:8.5px;line-height:1.25;margin-bottom:1px}
+  body.printing-budget .budget-obs{margin-top:4px;font-size:9px;line-height:1.28}
+  body.printing-budget .budget-sign{margin-top:5px;padding-top:4px;font-size:9px}
+  body.printing-budget .budget-disclaimer{font-size:8px;line-height:1.3;margin-top:4px}
+  body.printing-budget .budget-print-foot{margin-top:5px;padding-top:4px;font-size:8.5px}
+}
+@media print{
+  @page budget{size:A4 portrait;margin:7mm}
+  body.printing-budget .budget-print{font-size:8.8px;line-height:1.25}
+  body.printing-budget .budget-print-head h3{font-size:13px;white-space:nowrap}
+  body.printing-budget .budget-benefit p{font-size:8.8px;line-height:1.25}
+  body.printing-budget .budget-structure{font-size:9px}
+  body.printing-budget .budget-timeline p{font-size:8.3px;line-height:1.2}
+  body.printing-budget .budget-obligation ul,body.printing-budget .budget-sections ul{font-size:8.3px;line-height:1.2}
+  body.printing-budget .budget-fator-line{font-size:8.8px}
+  body.printing-budget .budget-table{font-size:8.8px}
+  body.printing-budget .budget-table td{padding:1px 5px}
+  body.printing-budget .budget-sections h4{margin:3px 0 1px}
+  body.printing-budget .budget-accountant p{font-size:8.3px;line-height:1.22}
+  body.printing-budget .budget-obs{font-size:8.8px;line-height:1.25}
+}

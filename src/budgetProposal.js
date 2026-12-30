@@ -1,5 +1,6 @@
 // Orçamento de abertura / alteração / baixa — regras simples e editáveis.
 // Valores são referências estimadas: a guia do órgão é o valor final.
+import {CNAE_DESCRICOES} from './cnaeTable.js';
 export const SERVICE_TYPES={
  abertura:{label:'Abertura de empresa',verb:'abertura'},
  alteracao:{label:'Alteração cadastral / contratual',verb:'alteração'},
@@ -8,6 +9,52 @@ export const SERVICE_TYPES={
 export const METON_CONTACT={whatsapp:'62 99473-8787',email:'contato@metongestao.com.br',site:'www.metongestao.com.br'};
 export const METON_CONTACT_LINE='WhatsApp '+METON_CONTACT.whatsapp+' · '+METON_CONTACT.email+' · '+METON_CONTACT.site;
 export const onlyDigits=v=>String(v||'').replace(/\D/g,'');
+// ---------- Descrição automática por CNAE (tabela oficial IBGE embutida) ----------
+// Aceita 8630-5/04, 8630504, 8630-5-04 etc.: só os 7 dígitos importam.
+export function formatCnae(v){
+ const d=onlyDigits(v);
+ return d.length===7?d.slice(0,4)+'-'+d[4]+'/'+d.slice(5):String(v||'').trim();
+}
+const CNAE_ACRONYMS=new Set(['MEI','EPP','ME','LTDA','EIRELI','SLU','TI','TV','DVD','CD','GLP','GNV','PVC','PET','ABS','GPS','ATM','POS','CTE','NF-E','NFC-E','ISS','ICMS','INSS','FGTS','PIS','COFINS','IRPJ','CSLL','CNPJ','CPF','ONG','OSCIP','SUS','UTI','PC','SOFTWARE']);
+const CNAE_SMALL=new Set(['de','da','do','das','dos','e','em','a','o','as','os','para','com','sem','por','ao','à','no','na','nos','nas','sob','sobre','entre','até']);
+export function prettyCnaeDescription(raw){
+ return String(raw||'').toLowerCase().split(/(\s+|[,;()\/-])/).map((part,i)=>{
+  if(!part||/^[\s,;()\/-]$/.test(part))return part;
+  const upper=part.toUpperCase();
+  if(CNAE_ACRONYMS.has(upper))return upper;
+  if(i>0&&CNAE_SMALL.has(part))return part;
+  return part.charAt(0).toUpperCase()+part.slice(1);
+ }).join('');
+}
+export function lookupCnae(v){
+ const digits=onlyDigits(v);
+ if(digits.length<7)return{digits,formatted:formatCnae(v),found:false,incomplete:digits.length>0,descricao:''};
+ if(digits.length>7)return{digits,formatted:formatCnae(v),found:false,incomplete:false,invalid:true,descricao:''};
+ const raw=CNAE_DESCRICOES[digits];
+ return{digits,formatted:formatCnae(digits),found:!!raw,incomplete:false,
+  descricao:raw?prettyCnaeDescription(raw):''};
+}
+// Preenche a descrição a partir do número sem apagar edição manual:
+// só substitui se o campo estiver vazio ou ainda contiver a descrição
+// automática anterior. Retorna {descricao, descricaoAuto, lookup}.
+export function applyCnaeLookup(descricaoAtual,descricaoAutoAnterior,codigo){
+ const lookup=lookupCnae(codigo);
+ const atual=String(descricaoAtual||'');
+ const editadaManualmente=atual.trim()!==''&&atual!==String(descricaoAutoAnterior||'');
+ if(editadaManualmente)return{descricao:atual,descricaoAuto:descricaoAutoAnterior||'',lookup,manual:true};
+ return{descricao:lookup.found?lookup.descricao:'',descricaoAuto:lookup.found?lookup.descricao:'',lookup,manual:false};
+}
+// Secundárias: lista dinâmica {codigo,descricao,descricaoAuto}.
+// Aceita o formato antigo (texto separado por vírgula) de rascunhos salvos.
+export function normalizeSecondaryList(value){
+ if(Array.isArray(value))return value.map(r=>({codigo:String(r?.codigo||''),descricao:String(r?.descricao||''),descricaoAuto:String(r?.descricaoAuto||'')}));
+ return String(value||'').split(/[,;\n]/).map(s=>s.trim()).filter(Boolean)
+  .map(codigo=>{const r=applyCnaeLookup('','',codigo);return{codigo:formatCnae(codigo),descricao:r.descricao,descricaoAuto:r.descricaoAuto}});
+}
+export function secondaryLine(value){
+ return normalizeSecondaryList(value).filter(r=>onlyDigits(r.codigo))
+  .map(r=>formatCnae(r.codigo)+(r.descricao?' — '+r.descricao:'')).join('; ');
+}
 export function cnaeDivision(cnae){const d=onlyDigits(cnae);return d.length>=2?Number(d.slice(0,2)):null}
 export function classifyCnae(cnae){
  const code=onlyDigits(cnae),div=cnaeDivision(cnae);
@@ -90,8 +137,8 @@ export function buildContent(form){
   'Encerramento de licenças/certificado, obrigações finais e guarda de documentos',
  ];
  const obrigatoriedades=[
-  `CNAE principal ${form.cnaePrincipal||'a informar'} — segmento: ${seg.label}`,
-  ...(form.cnaesSecundarios?.trim()?[`CNAEs secundários: ${form.cnaesSecundarios.trim()} (licença própria quando exigida)`]:[]),
+  `CNAE principal ${form.cnaePrincipal?formatCnae(form.cnaePrincipal):'a informar'}${form.cnaeDescricao?' — '+form.cnaeDescricao:''} · segmento: ${seg.label}`,
+  ...(secondaryLine(form.cnaesSecundarios)?[`CNAEs secundários: ${secondaryLine(form.cnaesSecundarios)} (licença própria quando exigida)`]:[]),
   ...(council?[`Conselho de classe: ${council}`]:['Conselho de classe: não identificado para o CNAE — confirmar antes do protocolo']),
   ...(['saude','alimentacao','beleza'].includes(seg.segment)?['Licença sanitária, responsável técnico e rotinas de biossegurança/resíduos']:[]),
   ...(seg.segment==='comercio'||seg.segment==='industria'?['Inscrição estadual, NF-e/NFC-e e controle de estoque']:[]),
@@ -245,6 +292,17 @@ export function validateBudget(form,costs){
  const warnings=[];
  if(!String(form.cliente||'').trim())warnings.push('Cliente/prospect não informado: a proposta sai sem destinatário.');
  if(!onlyDigits(form.cnaePrincipal))warnings.push('CNAE principal não informado: obrigatoriedades e conselho ficam genéricos.');
+ else if(onlyDigits(form.cnaePrincipal).length===7&&!lookupCnae(form.cnaePrincipal).found)
+  warnings.push('CNAE principal '+formatCnae(form.cnaePrincipal)+' não encontrado na tabela oficial: confira o número ou preencha a descrição manualmente.');
+ else if(onlyDigits(form.cnaePrincipal).length!==7)
+  warnings.push('CNAE principal incompleto: informe os 7 dígitos (ex.: 0000-0/00) para a descrição automática.');
+ for(const r of normalizeSecondaryList(form.cnaesSecundarios)){
+  const d=onlyDigits(r.codigo);
+  if(d.length===7&&!lookupCnae(r.codigo).found)
+   warnings.push('CNAE secundário '+formatCnae(r.codigo)+' não encontrado na tabela oficial: confira o número ou preencha a descrição manualmente.');
+  else if(d.length>0&&d.length!==7)
+   warnings.push('CNAE secundário incompleto ('+r.codigo+'): informe os 7 dígitos para a descrição automática.');
+ }
  if(!String(form.municipio||'').trim()||!String(form.uf||'').trim())warnings.push('Município/UF não informados: custas municipais e de Junta ficam sem referência.');
  if(num(form.honorarioServico)<=0)warnings.push('Honorários MetOn não informados: preencha o valor ou confirme se é cortesia.');
  if(!String(form.contadorNome||'').trim()||!String(form.contadorCrc||'').trim())warnings.push('Contador responsável sem nome e/ou CRC: complete para a proposta sair identificada.');
@@ -268,7 +326,7 @@ export function duplicateDraft(draft,newId,now){
 // Só o contato da MetOn vem como padrão editável.
 export function blankForm(){
  return{tipo:'abertura',cliente:'',documento:'',contato:'',natureza:'',porte:'',regime:'',
-  cnaePrincipal:'',cnaeDescricao:'',cnaesSecundarios:'',municipio:'',uf:'',socios:'',funcionarios:'',
+  cnaePrincipal:'',cnaeDescricao:'',cnaeDescricaoAuto:'',cnaesSecundarios:[],municipio:'',uf:'',socios:'',funcionarios:'',
   conselho:'',honorarioServico:'',mensalidade:'',validadeDias:'',observacoes:'',
   faturamentoEstimado:'',proLabore:'',incluirFatorR:'auto',incluirComparativo:'nao',aliquotaIss:'',
   formaPagamento:'',parcelas:'',entradaPercentual:'',numeroOrcamento:'',
