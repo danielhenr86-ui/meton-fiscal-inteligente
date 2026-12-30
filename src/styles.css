@@ -1381,3 +1381,117 @@ html[data-theme=dark] .dq-filters select,html[data-theme=dark] .dq-filters input
   body.printing-budget .budget-accountant p{font-size:8.3px;line-height:1.22}
   body.printing-budget .budget-obs{font-size:8.8px;line-height:1.25}
 }
+
+/* ============================================================
+   UX 30/12/2026 — cards flutuantes/fluidos, animações por aba e
+   menu com ícones recolhível + tooltip.
+   Só transform/opacity/box-shadow (barato em aparelho fraco).
+   Número, prazo e tabela não são animados. prefers-reduced-motion
+   desliga tudo no fim; impressão sem animação nem elevação.
+   ============================================================ */
+:root{--ux-ease:cubic-bezier(.22,.61,.36,1);--ux-float:0 14px 34px rgba(15,42,30,.16)}
+html[data-theme=dark]{--ux-float:0 14px 34px rgba(0,0,0,.5)}
+html{scroll-behavior:smooth}
+
+/* --- Entrada em cascata dos cards de cada tela/aba --- */
+@keyframes ux-card-in{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.content :is(.metric,.panel,.obligation-card,.news-card,.cnae-result,.pricing-version,.budget-drafts li,.coleta-card,.mgmt-check){
+  animation:ux-card-in .45s var(--ux-ease) backwards}
+.content :is(.metrics,.obligation-grid,.coleta-grid,.two-columns,.budget-obligations,.budget-sections)>:nth-child(1){animation-delay:.02s}
+.content :is(.metrics,.obligation-grid,.coleta-grid,.two-columns,.budget-obligations,.budget-sections)>:nth-child(2){animation-delay:.07s}
+.content :is(.metrics,.obligation-grid,.coleta-grid,.two-columns,.budget-obligations,.budget-sections)>:nth-child(3){animation-delay:.12s}
+.content :is(.metrics,.obligation-grid,.coleta-grid,.two-columns,.budget-obligations,.budget-sections)>:nth-child(4){animation-delay:.17s}
+.content :is(.metrics,.obligation-grid,.coleta-grid,.two-columns,.budget-obligations,.budget-sections)>:nth-child(5){animation-delay:.22s}
+.content :is(.metrics,.obligation-grid,.coleta-grid,.two-columns,.budget-obligations,.budget-sections)>:nth-child(6){animation-delay:.27s}
+.content :is(.metrics,.obligation-grid,.coleta-grid,.two-columns,.budget-obligations,.budget-sections)>:nth-child(n+7){animation-delay:.32s}
+
+/* --- Cards flutuantes: elevação fluida ao passar o mouse/focar --- */
+.content :is(.metric,.obligation-card,.news-card,.cnae-result,.pricing-version,.budget-drafts li){
+  transition:transform .25s var(--ux-ease),box-shadow .25s var(--ux-ease),border-color .25s ease}
+@media(hover:hover){
+  .content :is(.metric,.obligation-card,.news-card,.cnae-result,.pricing-version,.budget-drafts li):hover{
+    transform:translateY(-4px);box-shadow:var(--ux-float)}
+  .content .panel{transition:box-shadow .25s var(--ux-ease)}
+  .content .panel:hover{box-shadow:var(--ux-float)}
+}
+.content :is(.metric,.obligation-card):focus-visible{transform:translateY(-3px);box-shadow:var(--ux-float)}
+.content .activity-item{transition:background-color .2s ease,transform .2s var(--ux-ease)}
+@media(hover:hover){.content .activity-item:hover{transform:translateX(3px)}}
+
+/* --- Abas e seletores: troca fluida --- */
+.segmented button,.coleta-tabs button,.company-tabs button{
+  transition:background-color .22s ease,color .22s ease,transform .22s var(--ux-ease),box-shadow .22s ease}
+.segmented button.selected,.coleta-tabs button.primary,.company-tabs button[aria-selected=true]{
+  animation:ux-tab-pop .3s var(--ux-ease)}
+@keyframes ux-tab-pop{from{transform:scale(.96)}to{transform:scale(1)}}
+.budget-proposal,.proposal-mode+*{animation:ux-card-in .35s var(--ux-ease) backwards}
+.primary,.secondary,.icon-button{transition:transform .18s var(--ux-ease),background-color .18s ease,border-color .18s ease,box-shadow .18s ease}
+.primary:active,.secondary:active,.icon-button:active{transform:scale(.97)}
+.alert{animation:ux-card-in .3s var(--ux-ease) backwards}
+.skeleton-line{position:relative;overflow:hidden}
+.skeleton-line:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:ux-shimmer 1.2s linear infinite}
+@keyframes ux-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* --- Menu: ícones por seção/módulo, recolhível com tooltip --- */
+.sidebar{transition:width .28s var(--ux-ease)}
+.workspace-main{transition:margin-left .28s var(--ux-ease),width .28s var(--ux-ease)}
+.nav-group>summary{display:flex;align-items:center;gap:9px}
+.nav-group>summary .nav-group-label{flex:1}
+.nav-group>summary .nav-group-chevron{transition:transform .25s var(--ux-ease);flex:none}
+.nav-group:not([open])>summary .nav-group-chevron{transform:rotate(-90deg)}
+.nav-group>summary:after{content:none!important}
+.nav-link svg{transition:transform .2s var(--ux-ease)}
+@media(hover:hover){.nav-link:hover svg{transform:scale(1.14)}}
+.workspace-icon{display:none}
+.nav-tooltip{position:fixed;left:88px;transform:translateY(-50%);z-index:90;pointer-events:none;
+  background:var(--ds-ink,#1c2b21);color:var(--ds-surface,#fff);font-size:12px;font-weight:700;
+  padding:7px 11px;border-radius:8px;box-shadow:var(--ux-float);white-space:nowrap;
+  animation:ux-tip-in .18s var(--ux-ease) backwards}
+@keyframes ux-tip-in{from{opacity:0;transform:translate(-4px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
+
+/* Recolhido: só ícones (módulo, seção, escritório e sair), nome no tooltip */
+.sidebar-collapsed .sidebar .brand-name,
+.sidebar-collapsed .workspace>span:first-child,
+.sidebar-collapsed .workspace select,
+.sidebar-collapsed .sidebar-email,
+.sidebar-collapsed .sidebar-footer button>span,
+.sidebar-collapsed .nav-group-label,
+.sidebar-collapsed .nav-group-chevron,
+.sidebar-collapsed .nav-link>span,
+.sidebar-collapsed .nav-frozen{display:none!important}
+.sidebar-collapsed .workspace{display:flex;justify-content:center;padding:14px 8px}
+.sidebar-collapsed .workspace-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:var(--ds-nav-ink,#dcefe2)}
+.sidebar-collapsed .nav-group>summary{justify-content:center;padding:10px 8px}
+.sidebar-collapsed .nav-group .nav-link{position:relative;justify-content:center}
+.sidebar-collapsed .nav-link .nav-counter{position:absolute;top:3px;right:5px;padding:1px 5px}
+.sidebar-collapsed .sidebar-footer button{justify-content:center;width:100%}
+@media(max-width:900px){
+  /* No celular o menu é gaveta: recolhido não esconde os nomes. */
+  .sidebar-collapsed .sidebar .brand-name,
+  .sidebar-collapsed .workspace>span:first-child,
+  .sidebar-collapsed .workspace select,
+  .sidebar-collapsed .sidebar-email,
+  .sidebar-collapsed .sidebar-footer button>span,
+  .sidebar-collapsed .nav-group-label,
+  .sidebar-collapsed .nav-group-chevron,
+  .sidebar-collapsed .nav-link>span{display:revert!important}
+  .sidebar-collapsed .workspace{display:block}
+  .sidebar-collapsed .workspace-icon{display:none}
+  .sidebar-collapsed .nav-group>summary{justify-content:flex-start}
+  .sidebar-collapsed .nav-group .nav-link{justify-content:flex-start}
+  .nav-tooltip{display:none}
+}
+
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .content :is(.metric,.panel,.obligation-card,.news-card,.cnae-result,.pricing-version,.budget-drafts li,.coleta-card,.mgmt-check),
+  .segmented button.selected,.coleta-tabs button.primary,.company-tabs button[aria-selected=true],
+  .budget-proposal,.alert,.nav-tooltip,.skeleton-line:after{animation:none!important}
+  .sidebar,.workspace-main,.content :is(.metric,.panel,.obligation-card,.news-card,.activity-item),
+  .nav-link svg,.nav-group>summary .nav-group-chevron{transition:none!important}
+  .content :is(.metric,.obligation-card,.news-card,.activity-item):hover{transform:none!important}
+}
+@media print{
+  .content :is(.metric,.panel,.obligation-card,.news-card),.alert,.nav-tooltip{animation:none!important;box-shadow:none!important;transform:none!important}
+}

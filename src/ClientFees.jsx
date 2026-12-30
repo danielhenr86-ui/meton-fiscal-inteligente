@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import {advanceIntoTabContent} from './guidedFlow.js';
 import { supabase } from './supabase';
 import { logCommunication } from './communication';
 import { statusLabel } from './utils';
@@ -363,7 +364,7 @@ export default function ClientFees({ data, org, role, canWrite, reload, notify, 
       </div>
       <div className="coleta-tabs" role="tablist" aria-label="Seções de honorários">
         {sectionButtons.map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={section === key} className={section === key ? 'primary' : 'secondary'} onClick={() => setSection(key)}>{label}</button>
+          <button key={key} role="tab" aria-selected={section === key} className={section === key ? 'primary' : 'secondary'} onClick={(e) => {setSection(key);advanceIntoTabContent(e.currentTarget);}}>{label}</button>
         ))}
       </div>
       {migrationMissing && (

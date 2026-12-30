@@ -1,4 +1,5 @@
 import React,{useMemo,useState} from 'react';
+import {advanceIntoTabContent} from './guidedFlow.js';
 import {supabase} from './supabase';
 import {collectionLink,hashToken,logCommunication,newCollectionToken,sendToClient,validEmail,whatsappDigits} from './communication';
 import {CheckCircle2,Copy,Link2,Mail,MessageCircle,Plus,RefreshCw,Send,TriangleAlert,Users,X} from 'lucide-react';
@@ -245,7 +246,7 @@ export default function ColetaDocumentos({data,org,canWrite,reload,notify,showEr
 
   <div className="coleta-tabs" role="tablist" aria-label="Coleta de documentos">
    {[['solicitacoes','Solicitações'],['contatos','Contatos'],['envios','Log de envios']].map(([id,label])=>
-    <button key={id} role="tab" aria-selected={tab===id} className={tab===id?'primary':'secondary'} onClick={()=>setTab(id)}>{label}</button>)}
+    <button key={id} role="tab" aria-selected={tab===id} className={tab===id?'primary':'secondary'} onClick={e=>{setTab(id);advanceIntoTabContent(e.currentTarget);}}>{label}</button>)}
   </div>
 
   {tab==='solicitacoes'&&<>

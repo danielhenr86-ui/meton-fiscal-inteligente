@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {advanceIntoTabContent} from './guidedFlow.js';
 import ProposalPrint from './ProposalPrint';
 import ProposalCycle from './ProposalCycle';
 import BudgetProposal from './BudgetProposal';
@@ -362,8 +363,8 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  return <div className="proposal-builder">
   <div className="section-head"><div><span className="eyebrow">MÓDULO 1 · SIMULADOR DE PROPOSTA</span><h2>Compor proposta</h2><p>{mode==='orcamento'?'Orçamento de abertura, alteração ou baixa com custas e conteúdo automáticos.':'Envie o PDF, revise os dados extraídos e monte os honorários por competência.'}</p></div>{mode==='regularizacao'&&<button className="secondary" onClick={load}><RefreshCw size={15}/> Atualizar</button>}</div>
   <div className="segmented proposal-mode" role="tablist" aria-label="Tipo de proposta">
-   <button type="button" role="tab" aria-selected={mode==='regularizacao'} className={mode==='regularizacao'?'selected':''} onClick={()=>setMode('regularizacao')}>Regularização por competência</button>
-   <button type="button" role="tab" aria-selected={mode==='orcamento'} className={mode==='orcamento'?'selected':''} onClick={()=>setMode('orcamento')}>Orçamento de abertura / alteração / baixa</button>
+   <button type="button" role="tab" aria-selected={mode==='regularizacao'} className={mode==='regularizacao'?'selected':''} onClick={e=>{setMode('regularizacao');advanceIntoTabContent(e.currentTarget);}}>Regularização por competência</button>
+   <button type="button" role="tab" aria-selected={mode==='orcamento'} className={mode==='orcamento'?'selected':''} onClick={e=>{setMode('orcamento');advanceIntoTabContent(e.currentTarget);}}>Orçamento de abertura / alteração / baixa</button>
   </div>
   {mode==='orcamento'&&<BudgetProposal org={org} canWrite={canWrite} notify={notify}/>}
   {mode==='regularizacao'&&<>

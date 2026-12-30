@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {advanceFrom,advanceIntoTabContent} from './guidedFlow.js';
 import { supabase } from './supabase';
 import { dateISO, exportCSV, regimeNome } from './utils';
 import {
@@ -212,7 +213,7 @@ export default function ManagementPanel({ data, org, canWrite, reload, notify, s
 
       <div className="coleta-tabs" role="tablist" aria-label="Painel gerencial">
         {[['gerencial', 'Gerencial'], ['reforma', 'Reforma 2027 por cliente'], ['exportacoes', 'Exportações']].map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'primary' : 'secondary'} onClick={() => setTab(id)}>{label}</button>
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'primary' : 'secondary'} onClick={(e) => {setTab(id);advanceIntoTabContent(e.currentTarget);}}>{label}</button>
         ))}
       </div>
 
@@ -416,10 +417,10 @@ export default function ManagementPanel({ data, org, canWrite, reload, notify, s
                         type="checkbox"
                         disabled={!canWrite}
                         checked={Boolean(draft.checklist[key])}
-                        onChange={(e) => setDraft({
+                        onChange={(e) => {const checked=e.target.checked;setDraft({
                           ...draft,
-                          checklist: { ...draft.checklist, [key]: e.target.checked },
-                        })}
+                          checklist: { ...draft.checklist, [key]: checked },
+                        });if(checked)advanceFrom(e.currentTarget);}}
                       />
                       <span>{label}</span>
                     </label>

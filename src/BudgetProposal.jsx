@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import {advanceFrom,advanceIntoTabContent} from './guidedFlow.js';
 import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen,RefreshCw,FilePlus2} from 'lucide-react';
 import {SERVICE_TYPES,METON_CONTACT_LINE,accountantText,applyCnaeLookup,benefitText,blankCosts,blankForm,buildContent,buildTimeline,commercialTerms,duplicateDraft,fatorR,formatCnae,lookupCnae,nextMotivationalPhrase,normalizeSecondaryList,referenceCosts,regimeComparison,secondaryLine,totals,upsertDraft,validateBudget} from './budgetProposal.js';
 const money=v=>Number(String(v??'').replace(',','.'))>0||v===0||v==='0'?Number(String(v).replace(',','.')).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'a informar';
@@ -78,11 +79,11 @@ export default function BudgetProposal({org,canWrite,notify}){
  return <div className="budget-proposal">
   <section className="panel budget-form-panel">
    <div className="panel-title"><div><span className="eyebrow">ORÇAMENTO · ABERTURA / ALTERAÇÃO / BAIXA</span><h3>Dados do orçamento</h3>
-   <p className="muted">Formulário limpo e neutro: nada vem pré-definido. Conteúdo e totais se montam do que você preencher. Rascunho salvo neste navegador.</p></div>
+   <p className="muted">Formulário limpo e neutro: nada vem pré-definido. Conteúdo e totais se montam do que você preencher. Ao escolher uma opção definida, o foco avança para o próximo item; voltar e navegar livremente continua possível. Rascunho salvo neste navegador.</p></div>
    <div className="inline-actions"><button className="secondary" onClick={clear}><FilePlus2 size={15}/> Nova proposta</button></div></div>
    <div className="segmented budget-type" role="tablist" aria-label="Tipo de serviço">
     {Object.entries(SERVICE_TYPES).map(([id,item])=><button key={id} type="button" role="tab" aria-selected={form.tipo===id}
-      className={form.tipo===id?'selected':''} onClick={()=>set('tipo',id)}>{item.label}</button>)}
+      className={form.tipo===id?'selected':''} onClick={e=>{set('tipo',id);advanceIntoTabContent(e.currentTarget);}}>{item.label}</button>)}
    </div>
    {warnings.length>0&&<div className="budget-warnings" role="alert" aria-live="polite">
      <b><AlertTriangle size={15}/> Confira antes de enviar (não bloqueia a geração)</b>
@@ -91,11 +92,11 @@ export default function BudgetProposal({org,canWrite,notify}){
     {field('Cliente / prospect','cliente',{placeholder:'Nome do cliente ou da empresa'})}
     {field('CPF/CNPJ (opcional)','documento')}
     {field('Contato (WhatsApp/e-mail)','contato')}
-    <label className="field">Natureza jurídica<select value={form.natureza} disabled={!canWrite} onChange={e=>set('natureza',e.target.value)}>
+    <label className="field">Natureza jurídica<select value={form.natureza} disabled={!canWrite} onChange={e=>{set('natureza',e.target.value);advanceFrom(e.currentTarget);}}>
       {['','SLU — Sociedade Limitada Unipessoal','LTDA — Sociedade Limitada','Empresário Individual','MEI','Sociedade Simples','Outra'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
-    <label className="field">Porte<select value={form.porte} disabled={!canWrite} onChange={e=>set('porte',e.target.value)}>
+    <label className="field">Porte<select value={form.porte} disabled={!canWrite} onChange={e=>{set('porte',e.target.value);advanceFrom(e.currentTarget);}}>
       {['','MEI','ME — Microempresa','EPP — Empresa de Pequeno Porte','Demais'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
-    <label className="field">Regime tributário pretendido<select value={form.regime} disabled={!canWrite} onChange={e=>set('regime',e.target.value)}>
+    <label className="field">Regime tributário pretendido<select value={form.regime} disabled={!canWrite} onChange={e=>{set('regime',e.target.value);advanceFrom(e.currentTarget);}}>
       {['','Simples Nacional','Lucro Presumido','Lucro Real','MEI / Simei','A definir'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
     <label className="field">CNAE principal<input value={form.cnaePrincipal} disabled={!canWrite}
       placeholder="0000-0/00" inputMode="numeric" onChange={e=>setCnaePrincipal(e.target.value)}/>
@@ -105,7 +106,7 @@ export default function BudgetProposal({org,canWrite,notify}){
     {field('Descrição da atividade principal','cnaeDescricao',{placeholder:'Preenchida pelo número do CNAE; editável'})}
     {field('Município','municipio')}{field('UF','uf',{maxLength:2})}
     {field('Nº de sócios','socios',{type:'number',min:0})}
-    <label className="field">Funcionários<select value={form.funcionarios} disabled={!canWrite} onChange={e=>set('funcionarios',e.target.value)}>
+    <label className="field">Funcionários<select value={form.funcionarios} disabled={!canWrite} onChange={e=>{set('funcionarios',e.target.value);advanceFrom(e.currentTarget);}}>
       <option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
     {field('Conselho de classe (se houver)','conselho',{placeholder:'Se houver conselho de classe'})}
     {field('Honorários MetOn — '+SERVICE_TYPES[form.tipo].verb+' (R$)','honorarioServico',{type:'number',min:0,step:'0.01'})}
@@ -134,9 +135,9 @@ export default function BudgetProposal({org,canWrite,notify}){
     {field('Faturamento mensal estimado (R$)','faturamentoEstimado',{type:'number',min:0,step:'0.01',placeholder:'Valor mensal estimado'})}
     {field('Pró-labore mensal planejado (R$)','proLabore',{type:'number',min:0,step:'0.01',placeholder:'Valor mensal planejado'})}
     {field('ISS estimado p/ comparativo (%)','aliquotaIss',{type:'number',min:0,step:'0.1'})}
-    <label className="field">Quadro do Fator R na proposta<select value={form.incluirFatorR} disabled={!canWrite} onChange={e=>set('incluirFatorR',e.target.value)}>
+    <label className="field">Quadro do Fator R na proposta<select value={form.incluirFatorR} disabled={!canWrite} onChange={e=>{set('incluirFatorR',e.target.value);advanceFrom(e.currentTarget);}}>
       <option value="auto">Automático pela atividade</option><option value="sim">Incluir</option><option value="nao">Não incluir</option></select></label>
-    <label className="field">Comparativo de regimes na proposta<select value={form.incluirComparativo} disabled={!canWrite} onChange={e=>set('incluirComparativo',e.target.value)}>
+    <label className="field">Comparativo de regimes na proposta<select value={form.incluirComparativo} disabled={!canWrite} onChange={e=>{set('incluirComparativo',e.target.value);advanceFrom(e.currentTarget);}}>
       <option value="sim">Incluir (simulação ilustrativa)</option><option value="nao">Não incluir</option></select></label>
    </div>
    {fr.aplica&&<p className={'budget-fatorr '+(fr.anexo==='V'?'risk':'ok')} aria-live="polite">
@@ -145,7 +146,7 @@ export default function BudgetProposal({org,canWrite,notify}){
    <div className="panel-title budget-subtitle"><div><h3>Condições comerciais e identidade</h3>
     <p className="muted">Pagamento, incluído/não incluído, documentos e próximos passos entram na proposta automaticamente.</p></div></div>
    <div className="form-grid budget-grid">
-    <label className="field">Forma de pagamento dos honorários<select value={form.formaPagamento} disabled={!canWrite} onChange={e=>set('formaPagamento',e.target.value)}>
+    <label className="field">Forma de pagamento dos honorários<select value={form.formaPagamento} disabled={!canWrite} onChange={e=>{set('formaPagamento',e.target.value);advanceFrom(e.currentTarget);}}>
       <option value="">Selecione</option><option value="avista">À vista na aprovação</option><option value="parcelado">Parcelado</option><option value="entrada">Entrada + parcelas</option></select></label>
     {field('Nº de parcelas','parcelas',{type:'number',min:1})}
     {field('Entrada (%)','entradaPercentual',{type:'number',min:0,max:100})}
