@@ -5,6 +5,8 @@ export const SERVICE_TYPES={
  alteracao:{label:'Alteração cadastral / contratual',verb:'alteração'},
  baixa:{label:'Baixa de empresa',verb:'baixa'},
 };
+export const METON_CONTACT={whatsapp:'62 99473-8787',email:'contato@metongestao.com.br',site:'www.metongestao.com.br'};
+export const METON_CONTACT_LINE='WhatsApp '+METON_CONTACT.whatsapp+' · '+METON_CONTACT.email+' · '+METON_CONTACT.site;
 export const onlyDigits=v=>String(v||'').replace(/\D/g,'');
 export function cnaeDivision(cnae){const d=onlyDigits(cnae);return d.length>=2?Number(d.slice(0,2)):null}
 export function classifyCnae(cnae){
@@ -57,51 +59,51 @@ export function buildContent(form){
  const council=councilFor(form.cnaePrincipal,form.conselho);
  const abertura=form.tipo==='abertura',alteracao=form.tipo==='alteracao';
  const escopo=abertura?[
-  'Consulta de viabilidade de nome e endereço e definição de natureza jurídica, porte, CNAEs e regime tributário',
-  'Elaboração/registro do contrato social ou ato constitutivo na Junta Comercial',
-  'Inscrição no CNPJ e opção pelo regime tributário pretendido, com contador responsável declarado quando exigido',
-  'Cadastro municipal, inscrição municipal, alvará e liberação para emissão de nota fiscal',
-  ...(seg.segment==='comercio'||seg.segment==='industria'?['Inscrição estadual e parametrização fiscal para circulação de mercadorias, quando aplicável']:[]),
-  ...(['saude','alimentacao','beleza'].includes(seg.segment)?['Licença sanitária e adequações documentais exigidas pela vigilância']:[]),
-  ...(council?['Inscrição da empresa no conselho de classe e indicação do responsável técnico']:[]),
-  'Certificado digital, conta PJ orientada, emissor de notas e início da rotina contábil',
+  'Viabilidade de nome/endereço e definição de natureza, porte, CNAEs e regime',
+  'Contrato social/ato constitutivo registrado na Junta Comercial',
+  'CNPJ e opção de regime, com contador responsável declarado',
+  'Cadastro/inscrição municipal, alvará e liberação de nota fiscal',
+  ...(seg.segment==='comercio'||seg.segment==='industria'?['Inscrição estadual e parametrização fiscal, quando aplicável']:[]),
+  ...(['saude','alimentacao','beleza'].includes(seg.segment)?['Licença sanitária junto à vigilância']:[]),
+  ...(council?['Inscrição da empresa no conselho de classe, com responsável técnico']:[]),
+  'Certificado digital, orientação de conta PJ, emissor de notas e início da rotina contábil',
  ]:alteracao?[
-  'Análise do cadastro atual e do impacto tributário/societário da alteração',
+  'Análise do cadastro atual e do impacto da alteração',
   'Alteração contratual e registro na Junta Comercial',
-  'Atualização de CNPJ, cadastros municipal/estadual e licenças afetadas',
-  ...(council?['Atualização no conselho de classe e do responsável técnico, se houver mudança']:[]),
-  'Reparametrização de notas, regime e obrigações após o deferimento',
+  'Atualização de CNPJ, cadastros e licenças afetadas',
+  ...(council?['Atualização no conselho de classe/responsável técnico, se mudar']:[]),
+  'Reparametrização de notas, regime e obrigações',
  ]:[
-  'Levantamento de pendências fiscais, trabalhistas e cadastrais antes da baixa',
+  'Levantamento de pendências fiscais, trabalhistas e cadastrais',
   'Distrato/ato de extinção e registro na Junta Comercial',
   'Baixa do CNPJ e dos cadastros municipal/estadual',
   ...(council?['Baixa/cancelamento no conselho de classe, quando aplicável']:[]),
-  'Encerramento de licenças, certificado, obrigações finais e guarda de documentos pelo prazo legal',
+  'Encerramento de licenças/certificado, obrigações finais e guarda de documentos',
  ];
  const obrigatoriedades=[
   `CNAE principal ${form.cnaePrincipal||'a informar'} — segmento: ${seg.label}`,
-  ...(form.cnaesSecundarios?.trim()?[`CNAEs secundários informados: ${form.cnaesSecundarios.trim()} — cada atividade pode atrair licença própria`]:[]),
-  ...(council?[`Conselho de classe: ${council}`]:['Conselho de classe: não identificado automaticamente para o CNAE informado — confirmar antes do protocolo']),
-  ...(['saude','alimentacao','beleza'].includes(seg.segment)?['Licença sanitária, responsável técnico e rotinas de biossegurança/resíduos conforme a atividade']:[]),
-  ...(seg.segment==='comercio'||seg.segment==='industria'?['Inscrição estadual, NF-e/NFC-e e controle de estoque quando houver mercadorias']:[]),
-  ...(seg.segment==='construcao'?['Cadastro de obra (CNO) e retenções de INSS quando houver obra/serviço de construção']:[]),
-  ...(seg.segment==='transporte'?['Registros e licenças de transporte conforme carga/passageiros e abrangência']:[]),
-  'Alvará municipal e compatibilidade do endereço com a atividade (zoneamento)',
+  ...(form.cnaesSecundarios?.trim()?[`CNAEs secundários: ${form.cnaesSecundarios.trim()} (licença própria quando exigida)`]:[]),
+  ...(council?[`Conselho de classe: ${council}`]:['Conselho de classe: não identificado para o CNAE — confirmar antes do protocolo']),
+  ...(['saude','alimentacao','beleza'].includes(seg.segment)?['Licença sanitária, responsável técnico e rotinas de biossegurança/resíduos']:[]),
+  ...(seg.segment==='comercio'||seg.segment==='industria'?['Inscrição estadual, NF-e/NFC-e e controle de estoque']:[]),
+  ...(seg.segment==='construcao'?['Cadastro de obra (CNO) e retenções de INSS, quando houver obra']:[]),
+  ...(seg.segment==='transporte'?['Registros/licenças de transporte conforme a operação']:[]),
+  'Alvará municipal e endereço compatível com a atividade',
  ];
  const regime=String(form.regime||'').toLowerCase();
  const cliente=[
-  seg.segment==='comercio'||seg.segment==='industria'?'Emitir NF-e/NFC-e de cada venda e manter controle de estoque':'Emitir NFS-e de cada atendimento/serviço (recibo eletrônico); recibo avulso não substitui a nota',
-  'Enviar mensalmente notas, extratos, comprovantes e contratos; pagar guias pela conta da empresa',
-  'Manter licenças, conselho de classe e dados cadastrais atualizados e comunicar mudanças',
-  ...(form.funcionarios==='sim'?['Informar admissões, demissões, férias e ponto para folha e eSocial']:['Sem funcionários: informar se contratar, para ativar folha/eSocial completo']),
+  seg.segment==='comercio'||seg.segment==='industria'?'Emitir NF-e/NFC-e de cada venda; controlar estoque':'Emitir NFS-e de cada atendimento (recibo eletrônico)',
+  'Enviar notas, extratos e comprovantes; pagar guias pela conta PJ',
+  'Manter licenças/conselho/cadastro atualizados e comunicar mudanças',
+  ...(form.funcionarios==='sim'?['Informar admissões, demissões, férias e ponto (folha/eSocial)']:['Sem funcionários: avisar se contratar (ativa folha/eSocial)']),
  ];
  const contabilidade=[
-  regime.includes('simples')?'Apuração mensal no PGDAS-D e DAS até o dia 20; controle do Fator R quando aplicável':'Apuração mensal dos tributos do regime escolhido e guias nos prazos legais',
-  form.funcionarios==='sim'?'Folha, eSocial, DCTFWeb/FGTS Digital e obrigações trabalhistas mensais':'eSocial/DCTFWeb do pró-labore dos sócios, quando houver retirada',
-  'Escrituração contábil, conciliação e guarda organizada dos documentos',
-  regime.includes('simples')?'DEFIS anual do Simples Nacional':'ECD/ECF e demais declarações anuais do regime, quando aplicáveis',
-  ...(seg.segment==='saude'?['Dmed anual (pagamentos de pacientes pessoa física), quando aplicável']:[]),
-  'Acompanhamento de prazos, certidões e orientação sobre mudanças de regra que afetem a empresa',
+  regime.includes('simples')?'PGDAS-D e DAS até o dia 20; controle do Fator R':'Apuração mensal do regime e guias nos prazos legais',
+  form.funcionarios==='sim'?'Folha, eSocial, DCTFWeb/FGTS Digital e obrigações trabalhistas':'eSocial/DCTFWeb do pró-labore dos sócios',
+  'Escrituração, conciliação e guarda de documentos',
+  regime.includes('simples')?'DEFIS anual do Simples Nacional':'ECD/ECF e declarações anuais do regime, quando aplicáveis',
+  ...(seg.segment==='saude'?['Dmed anual, quando aplicável']:[]),
+  'Acompanhamento de prazos, certidões e mudanças de regra',
  ];
  return{segment:seg,escopo,obrigatoriedades,cliente,contabilidade};
 }
@@ -114,7 +116,7 @@ export function totals(form,costs,extras){
   aConfirmar:costs.filter(r=>r.confirm).length};
 }
 
-// ---------- Melhorias: presets, Fator R, comparativo, condições, validações ----------
+// ---------- Fator R, comparativo, condições, validações ----------
 export const num=v=>Math.max(0,Number(String(v??'').replace(/\./g,'').replace(',','.'))||0);
 const FATOR_R_SEGMENTS=['saude','servicos','educacao','beleza'];
 export function fatorRAplica(form){
@@ -185,43 +187,43 @@ export function regimeComparison(form){
 export function commercialTerms(form){
  const tipo=form.tipo;
  const incluido=tipo==='abertura'?[
-   'Viabilidade, contrato/ato constitutivo e registro na Junta Comercial',
-   'CNPJ, opção de regime e cadastros municipal/estadual aplicáveis',
-   'Licenças e conselho de classe previstos nesta proposta',
-   'Orientação de certificado digital, conta PJ e emissão de notas',
-   'Início da rotina contábil e das obrigações acessórias descritas',
+   'Viabilidade, contrato e registro na Junta Comercial',
+   'CNPJ, regime e cadastros aplicáveis',
+   'Licenças e conselho previstos nesta proposta',
+   'Orientação de certificado, conta PJ e notas',
+   'Início da rotina contábil e obrigações descritas',
  ]:tipo==='alteracao'?[
-   'Análise de impacto da alteração e alteração contratual registrada',
+   'Análise de impacto e alteração registrada',
    'Atualização de CNPJ, cadastros e licenças afetadas',
-   'Reparametrização fiscal e de notas após o deferimento',
+   'Reparametrização fiscal e de notas',
  ]:[
    'Levantamento de pendências antes da baixa',
    'Distrato, baixa na Junta, CNPJ e cadastros',
    'Encerramento de licenças/conselho e obrigações finais',
-   'Orientação de guarda de documentos pelo prazo legal',
+   'Orientação de guarda de documentos',
  ];
  const naoIncluido=[
-   'Custas de órgãos acima do estimado, multas e débitos anteriores à contratação',
-   'Certificado digital, aluguel, reformas e adequações físicas do local',
-   'Serviços jurídicos, trabalhistas contenciosos e regularização de períodos passados, salvo item expresso',
-   'Tributos mensais da empresa (DAS/guias), salvo a mensalidade contábil informada',
+   'Custas acima do estimado, multas e débitos anteriores',
+   'Certificado digital, aluguel e adequações do local',
+   'Jurídico/contencioso e regularização de períodos passados',
+   'Tributos mensais da empresa (DAS/guias)',
  ];
  const documentos=tipo==='baixa'?[
-   'Contrato social e alterações, cartão CNPJ e inscrições municipal/estadual',
-   'Certidões e pendências conhecidas (fiscal, trabalhista, conselho)',
-   'Documento e CPF dos sócios, certificado digital vigente',
+   'Contrato/alterações, cartão CNPJ e inscrições',
+   'Certidões e pendências conhecidas',
+   'Documento/CPF dos sócios e certificado vigente',
  ]:[
-   'Documento de identidade e CPF dos sócios, comprovante de endereço',
-   'Endereço completo do estabelecimento e IPTU/contrato de locação, se houver',
-   'Nome fantasia pretendido e atividades exercidas de fato',
-   ...(classifyCnae(form.cnaePrincipal).segment==='saude'?['Carteira/registro no conselho de classe e dados do responsável técnico']:[]),
-   'Conta gov.br prata ou ouro dos sócios para assinaturas digitais',
+   'Identidade, CPF e comprovante de endereço dos sócios',
+   'Endereço do estabelecimento e IPTU/locação, se houver',
+   'Nome fantasia e atividades exercidas de fato',
+   ...(classifyCnae(form.cnaePrincipal).segment==='saude'?['Registro no conselho e dados do responsável técnico']:[]),
+   'Conta gov.br prata/ouro dos sócios',
  ];
  const proximosPassos=[
-   'Aprovação desta proposta dentro da validade',
-   'Envio dos documentos listados e conferência pela MetOn',
-   'Pagamento conforme a forma escolhida e protocolo do serviço',
-   'Acompanhamento dos deferimentos e entrega dos cadastros liberados',
+   'Aprovar a proposta dentro da validade',
+   'Enviar os documentos; conferência pela MetOn',
+   'Pagar na forma escolhida; protocolo do serviço',
+   'Acompanhar deferimentos e entregar cadastros liberados',
  ];
  const parcelas=Math.max(1,Math.round(num(form.parcelas)||1));
  const entrada=num(form.entradaPercentual);
@@ -243,13 +245,6 @@ export function validateBudget(form,costs){
   warnings.push('Regime MEI com atividade de saúde: profissões regulamentadas em geral não cabem no MEI — conferir.');
  return warnings;
 }
-export const PRESETS=[
- {id:'slu-servicos',label:'Abertura SLU — serviços',form:{tipo:'abertura',natureza:'SLU — Sociedade Limitada Unipessoal',porte:'ME — Microempresa',regime:'Simples Nacional',socios:'1',funcionarios:'nao',incluirFatorR:'auto',incluirComparativo:'sim',formaPagamento:'avista'}},
- {id:'saude-odontologia',label:'Abertura saúde / odontologia',form:{tipo:'abertura',natureza:'SLU — Sociedade Limitada Unipessoal',porte:'ME — Microempresa',regime:'Simples Nacional',cnaePrincipal:'8630-5/04',cnaeDescricao:'Atividade odontológica',socios:'1',funcionarios:'nao',conselho:'CRO-GO',incluirFatorR:'sim',incluirComparativo:'sim',formaPagamento:'avista'}},
- {id:'comercio',label:'Abertura comércio',form:{tipo:'abertura',natureza:'LTDA — Sociedade Limitada',porte:'ME — Microempresa',regime:'Simples Nacional',cnaePrincipal:'4712-1/00',cnaeDescricao:'Comércio varejista',socios:'2',funcionarios:'sim',incluirFatorR:'nao',incluirComparativo:'sim',formaPagamento:'entrada',entradaPercentual:'50',parcelas:'2'}},
- {id:'alteracao-simples',label:'Alteração contratual simples',form:{tipo:'alteracao',regime:'Simples Nacional',incluirFatorR:'auto',incluirComparativo:'nao',formaPagamento:'avista'}},
- {id:'baixa',label:'Baixa de empresa',form:{tipo:'baixa',regime:'Simples Nacional',incluirFatorR:'nao',incluirComparativo:'nao',formaPagamento:'avista'}},
-];
 export function upsertDraft(list,draft){
  const rest=(list||[]).filter(d=>d.id!==draft.id);
  return[draft,...rest].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0,30);

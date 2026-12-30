@@ -41,12 +41,14 @@ ok('CNAE desconhecido não inventa conselho',()=>{
 console.log(n+'/'+n+' testes orçamento abertura/alteração/baixa passaram.');
 
 // ---------- Melhorias v2 ----------
-const {PRESETS,commercialTerms,duplicateDraft,fatorR,regimeComparison,simplesRate,upsertDraft,validateBudget}=await import('../src/budgetProposal.js');
+const {METON_CONTACT,METON_CONTACT_LINE,commercialTerms,duplicateDraft,fatorR,regimeComparison,simplesRate,upsertDraft,validateBudget,...budgetModule}=await import('../src/budgetProposal.js');
 const camila2={...camila,faturamentoEstimado:20000,proLabore:5600,incluirFatorR:'auto',incluirComparativo:'sim',aliquotaIss:2,formaPagamento:'avista'};
-ok('preset saúde/odontologia preenche CNAE e CRO',()=>{
- const p=PRESETS.find(x=>x.id==='saude-odontologia');
- assert.equal(p.form.cnaePrincipal,'8630-5/04');assert.equal(p.form.conselho,'CRO-GO');
- assert.ok(PRESETS.length>=5);});
+ok('sem modelos prontos; contato MetOn padrão na proposta',()=>{
+ assert.equal(budgetModule.PRESETS,undefined);
+ assert.equal(METON_CONTACT.whatsapp,'62 99473-8787');
+ assert.equal(METON_CONTACT.email,'contato@metongestao.com.br');
+ assert.equal(METON_CONTACT.site,'www.metongestao.com.br');
+ assert.ok(METON_CONTACT_LINE.includes('www.metongestao.com.br'));});
 ok('Fator R Camila: 28% de 20 mil = 5.600, Anexo III',()=>{
  const fr=fatorR(camila2);
  assert.equal(fr.aplica,true);assert.equal(fr.proLaboreMinimo,5600);

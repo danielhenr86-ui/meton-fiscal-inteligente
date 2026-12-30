@@ -1210,9 +1210,7 @@ html[data-theme=dark] .dq-filters select,html[data-theme=dark] .dq-filters input
   .budget-sections section,.budget-table tr{break-inside:avoid}
 }
 
-/* Orçamento v2: presets, avisos, Fator R, rascunhos, condições */
-.budget-presets{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
-.budget-presets>span{font-size:12px;font-weight:750;color:var(--ds-muted)}
+/* Orçamento v2: avisos, Fator R, rascunhos, condições */
 .budget-warnings{background:var(--ds-warning-bg);border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);
   padding:12px 14px;margin:0 0 16px;color:var(--ds-ink)}
 .budget-warnings b{display:flex;gap:8px;align-items:center;font-size:13px}
@@ -1227,12 +1225,34 @@ html[data-theme=dark] .dq-filters select,html[data-theme=dark] .dq-filters input
 .budget-drafts small{display:block;color:var(--ds-muted)}
 .budget-compare th,.budget-compare td{text-align:right;font-variant-numeric:tabular-nums}
 .budget-compare th:first-child,.budget-compare td:first-child{text-align:left}
+.budget-fator-line{margin:12px 0 0;font-size:13px;line-height:1.55;color:var(--ds-ink)}
+.budget-print-foot{margin-top:14px;border-top:1px solid var(--ds-border);padding-top:8px;font-size:11px;color:var(--ds-muted);text-align:center}
 .budget-sign{margin-top:26px;border-top:1px solid var(--ds-border);padding-top:12px;display:grid;gap:2px;color:var(--ds-ink)}
 .budget-sign small{color:var(--ds-muted)}
-@media(max-width:700px){.budget-draft-save{grid-template-columns:1fr}.budget-presets button{flex:1 1 100%}}
+@media(max-width:700px){.budget-draft-save{grid-template-columns:1fr}}
+/* Impressão do orçamento: objetiva, 1 página A4 sempre que possível. */
 @media print{
-  body.printing-budget .budget-print{font-size:12px}
-  body.printing-budget .budget-sections ul{font-size:11.5px;line-height:1.5}
-  body.printing-budget .budget-table td{padding:7px 10px}
-  .budget-sign,.budget-fatorr{break-inside:avoid}
+  @page budget{size:A4 portrait;margin:10mm}
+  body.printing-budget *{visibility:visible!important}
+  body.printing-budget .proposal-print-sheet{display:none!important}
+  body.printing-budget .budget-print{page:budget;position:static!important;width:auto!important;
+    font-size:10px;line-height:1.35;color:#1d2939!important;background:#fff!important}
+  body.printing-budget .budget-print-head{padding-bottom:6px;margin-bottom:8px;flex-wrap:nowrap}
+  body.printing-budget .budget-print-head h3{font-size:15px;margin:2px 0}
+  body.printing-budget .budget-print-head p{margin:0;font-size:10.5px}
+  body.printing-budget .budget-valid small{font-size:9.5px}
+  body.printing-budget .budget-structure{padding:6px 8px;margin:0 0 4px;font-size:10.5px}
+  body.printing-budget .budget-sections{gap:2px 22px}
+  body.printing-budget .budget-sections h4,body.printing-budget .budget-print>h4{font-size:10.5px;margin:6px 0 2px}
+  body.printing-budget .budget-sections ul{font-size:9.5px;line-height:1.3;padding-left:14px}
+  body.printing-budget .budget-fator-line{margin:6px 0 0;font-size:10px;line-height:1.35}
+  body.printing-budget .budget-table{font-size:10px}
+  body.printing-budget .budget-table th{padding:4px 6px;font-size:9px}
+  body.printing-budget .budget-table td{padding:2px 6px}
+  body.printing-budget .budget-total td{font-size:11.5px}
+  body.printing-budget .budget-obs{margin-top:5px;font-size:10px}
+  body.printing-budget .budget-disclaimer{font-size:9px;line-height:1.4;margin-top:6px}
+  body.printing-budget .budget-sign{margin-top:8px;padding-top:5px;font-size:10px}
+  body.printing-budget .budget-print-foot{margin-top:8px;padding-top:6px;font-size:9.5px}
+  .budget-sign,.budget-print-foot{break-inside:avoid}
 }

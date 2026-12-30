@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen} from 'lucide-react';
-import {SERVICE_TYPES,PRESETS,buildContent,commercialTerms,defaultCosts,duplicateDraft,fatorR,regimeComparison,totals,upsertDraft,validateBudget} from './budgetProposal';
+import {SERVICE_TYPES,METON_CONTACT_LINE,buildContent,commercialTerms,defaultCosts,duplicateDraft,fatorR,regimeComparison,totals,upsertDraft,validateBudget} from './budgetProposal';
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const blank={tipo:'abertura',cliente:'',documento:'',contato:'',natureza:'SLU — Sociedade Limitada Unipessoal',porte:'ME — Microempresa',regime:'Simples Nacional',cnaePrincipal:'',cnaeDescricao:'',cnaesSecundarios:'',municipio:'Anápolis',uf:'GO',socios:'1',funcionarios:'nao',conselho:'',honorarioServico:'',mensalidade:'',validadeDias:'10',observacoes:'',faturamentoEstimado:'',proLabore:'',incluirFatorR:'auto',incluirComparativo:'sim',aliquotaIss:'2',formaPagamento:'avista',parcelas:'2',entradaPercentual:'50',numeroOrcamento:'',contatoMeton:'',responsavelMeton:'Daniel Henrique — MetOn Inteligência Contábil'};
+const blank={tipo:'abertura',cliente:'',documento:'',contato:'',natureza:'SLU — Sociedade Limitada Unipessoal',porte:'ME — Microempresa',regime:'Simples Nacional',cnaePrincipal:'',cnaeDescricao:'',cnaesSecundarios:'',municipio:'Anápolis',uf:'GO',socios:'1',funcionarios:'nao',conselho:'',honorarioServico:'',mensalidade:'',validadeDias:'10',observacoes:'',faturamentoEstimado:'',proLabore:'',incluirFatorR:'auto',incluirComparativo:'sim',aliquotaIss:'2',formaPagamento:'avista',parcelas:'2',entradaPercentual:'50',numeroOrcamento:'',contatoMeton:METON_CONTACT_LINE,responsavelMeton:'Daniel Henrique — MetOn Inteligência Contábil'};
 export default function BudgetProposal({org,canWrite,notify}){
  const key='meton-budget-draft-'+(org||'local');
- const [form,setForm]=useState(()=>{try{return{...blank,...JSON.parse(localStorage.getItem(key)||'{}').form}}catch{return blank}});
+ const [form,setForm]=useState(()=>{try{const f={...blank,...JSON.parse(localStorage.getItem(key)||'{}').form};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;return f}catch{return blank}});
  const [costs,setCosts]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').costs||defaultCosts(blank)}catch{return defaultCosts(blank)}});
  const [extras,setExtras]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').extras||[]}catch{return[]}});
  const [touchedCosts,setTouchedCosts]=useState(false);
@@ -31,11 +31,10 @@ export default function BudgetProposal({org,canWrite,notify}){
  const setCost=(id,field,value)=>{setTouchedCosts(true);setCosts(old=>old.map(r=>r.id===id?{...r,[field]:value}:r))};
  const resetCosts=()=>{setTouchedCosts(false);setCosts(defaultCosts(form));notify?.('Custas recalculadas pela tabela de referência.')};
  const clear=()=>{setForm(blank);setExtras([]);setTouchedCosts(false);setCosts(defaultCosts(blank));setDraftName('');};
- const applyPreset=preset=>{const next={...form,...preset.form};setForm(next);setTouchedCosts(false);setCosts(defaultCosts(next));notify?.('Modelo aplicado: '+preset.label+'. Tudo continua editável.');};
  const saveDraft=()=>{const name=draftName.trim()||form.cliente.trim()||'Orçamento sem nome';
    const draft={id:crypto.randomUUID(),name,updatedAt:new Date().toISOString(),form,costs,extras};
    setDrafts(old=>upsertDraft(old,draft));notify?.('Rascunho salvo neste navegador: '+name);};
- const loadDraft=d=>{setForm({...blank,...d.form});setCosts(d.costs||defaultCosts(d.form));setExtras(d.extras||[]);setTouchedCosts(true);setDraftName(d.name);notify?.('Rascunho aberto: '+d.name);};
+ const loadDraft=d=>{const f={...blank,...d.form};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;setForm(f);setCosts(d.costs||defaultCosts(d.form));setExtras(d.extras||[]);setTouchedCosts(true);setDraftName(d.name);notify?.('Rascunho aberto: '+d.name);};
  const exportJson=()=>{
   const blob=new Blob([JSON.stringify({form,costs,extras,content,total,validUntil},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -58,11 +57,6 @@ export default function BudgetProposal({org,canWrite,notify}){
    <div className="segmented budget-type" role="tablist" aria-label="Tipo de serviço">
     {Object.entries(SERVICE_TYPES).map(([id,item])=><button key={id} type="button" role="tab" aria-selected={form.tipo===id}
       className={form.tipo===id?'selected':''} onClick={()=>set('tipo',id)}>{item.label}</button>)}
-   </div>
-   <div className="budget-presets" aria-label="Modelos prontos de orçamento">
-    <span>Modelos prontos:</span>
-    {PRESETS.map(preset=><button key={preset.id} type="button" className="secondary" disabled={!canWrite}
-      onClick={()=>applyPreset(preset)}>{preset.label}</button>)}
    </div>
    {warnings.length>0&&<div className="budget-warnings" role="alert" aria-live="polite">
      <b><AlertTriangle size={15}/> Confira antes de enviar (não bloqueia a geração)</b>
@@ -111,7 +105,7 @@ export default function BudgetProposal({org,canWrite,notify}){
     {field('Nº de parcelas','parcelas',{type:'number',min:1})}
     {field('Entrada (%)','entradaPercentual',{type:'number',min:0,max:100})}
     {field('Nº do orçamento','numeroOrcamento',{placeholder:budgetNumber})}
-    {field('Contato MetOn na proposta','contatoMeton',{placeholder:'WhatsApp / e-mail'})}
+    {field('Contato MetOn na proposta','contatoMeton',{placeholder:METON_CONTACT_LINE})}
     {field('Responsável / assinatura','responsavelMeton')}
    </div>
    <label className="field">Observações para a proposta<textarea value={form.observacoes} disabled={!canWrite}
@@ -161,7 +155,7 @@ export default function BudgetProposal({org,canWrite,notify}){
      <h3>Proposta de {SERVICE_TYPES[form.tipo].label.toLowerCase()}</h3>
      <p>Preparada para <b>{form.cliente||'cliente a informar'}</b>{form.documento?' · '+form.documento:''}</p></div>
      <div className="budget-valid"><small>{budgetNumber} · {today}</small><b>Validade até {validUntil}</b>
-     {form.contatoMeton&&<small>{form.contatoMeton}</small>}</div></header>
+     <small>{form.contatoMeton||METON_CONTACT_LINE}</small></div></header>
    <p className="budget-structure">{form.natureza} · {form.porte} · {form.regime} · CNAE {form.cnaePrincipal||'a informar'}
      {form.cnaeDescricao?' — '+form.cnaeDescricao:''} · {form.municipio}/{form.uf} · {form.socios} sócio(s) ·
      {form.funcionarios==='sim'?' com funcionários':' sem funcionários'}</p>
@@ -171,16 +165,11 @@ export default function BudgetProposal({org,canWrite,notify}){
     <section><h4>Obrigações do cliente</h4><ul>{content.cliente.map(i=><li key={i}>{i}</li>)}</ul></section>
     <section><h4>Obrigações da contabilidade</h4><ul>{content.contabilidade.map(i=><li key={i}>{i}</li>)}</ul></section>
    </div>
-   {fr.aplica&&fr.faturamento>0&&<><h4>Fator R — pró-labore mínimo</h4>
-    <table className="budget-table"><tbody>
-     <tr><td>Faturamento mensal estimado</td><td>{money(fr.faturamento)}</td></tr>
-     <tr><td>Pró-labore mínimo (28% do faturamento) para tender ao Anexo III</td><td>{money(fr.proLaboreMinimo)}/mês</td></tr>
-     {fr.proLaboreInformado>0&&<tr><td>Pró-labore planejado ({(fr.percentual*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% do faturamento)</td>
-       <td>{money(fr.proLaboreInformado)}/mês · Anexo {fr.anexo}</td></tr>}
-    </tbody></table>
-    <p className="budget-disclaimer">Folha considerada: somente o pró-labore bruto, salvo funcionários contratados.
-     O enquadramento olha a janela de 12 meses; manter o percentual desde o primeiro mês evita cair no Anexo V.</p></>}
-   {form.incluirComparativo==='sim'&&comparison.rows.length>0&&<><h4>Comparativo ilustrativo de regimes (custo tributário mensal estimado)</h4>
+   {fr.aplica&&fr.faturamento>0&&<p className="budget-fator-line"><b>Fator R:</b> faturamento estimado {money(fr.faturamento)}/mês ·
+    pró-labore mínimo de <b>{money(fr.proLaboreMinimo)}/mês</b> (28%, só pró-labore bruto) para tender ao Anexo III
+    {fr.proLaboreInformado>0?' · planejado '+money(fr.proLaboreInformado)+' ('+(fr.percentual*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%) → Anexo '+fr.anexo:''}.
+    Manter desde o 1º mês (janela de 12 meses) evita o Anexo V.</p>}
+   {form.incluirComparativo==='sim'&&comparison.rows.length>0&&<><h4>Comparativo ilustrativo de regimes (tributo mensal estimado)</h4>
     <div className="table-scroll"><table className="budget-table budget-compare"><thead><tr>
      <th>Cenário</th><th>Faturamento/mês</th><th>Simples{comparison.comercio?' Anexo I':' Anexo III'}</th>
      {!comparison.comercio&&<th>Simples Anexo V</th>}<th>Lucro Presumido</th>{!comparison.comercio&&<th>Autônomo / CNPJ técnico</th>}
@@ -189,7 +178,7 @@ export default function BudgetProposal({org,canWrite,notify}){
        {!comparison.comercio&&<td>{money(r.simplesV)}</td>}<td>{money(r.presumido)}</td>
        {!comparison.comercio&&<td>{money(r.autonomo)}</td>}</tr>)}
     </tbody></table></div>
-    <p className="budget-disclaimer">{comparison.premissas.join(' ')}</p></>}
+    <p className="budget-disclaimer">Simulação ilustrativa, faturamento estável, tabelas do Simples de 2026; premissas completas no estudo de enquadramento. Não inclui honorários, anuidades nem folha.</p></>}
    <div className="budget-sections">
     <section><h4>Está incluído</h4><ul>{terms.incluido.map(i=><li key={i}>{i}</li>)}</ul></section>
     <section><h4>Não está incluído</h4><ul>{terms.naoIncluido.map(i=><li key={i}>{i}</li>)}</ul></section>
@@ -198,22 +187,20 @@ export default function BudgetProposal({org,canWrite,notify}){
    </div>
    <h4>Investimento</h4>
    <table className="budget-table"><tbody>
-    {costs.map(r=><tr key={r.id}><td>{r.label}<small>{r.note}</small></td><td>{money(r.amount)}</td></tr>)}
+    {costs.map(r=><tr key={r.id}><td>{r.label}{r.confirm?' (a confirmar)':''}</td><td>{money(r.amount)}</td></tr>)}
     <tr className="budget-subtotal"><td>Subtotal de custas estimadas</td><td>{money(total.custas)}</td></tr>
     <tr><td>Honorários MetOn — {SERVICE_TYPES[form.tipo].verb}</td><td>{money(form.honorarioServico)}</td></tr>
     {extras.filter(r=>r.label||Number(r.amount)>0).map(r=><tr key={r.id}><td>{r.label||'Custa honorária adicional'}</td><td>{money(r.amount)}</td></tr>)}
     <tr className="budget-total"><td>Total inicial estimado</td><td>{money(total.totalInicial)}</td></tr>
-    {total.mensalidade>0&&<><tr><td>Mensalidade contábil</td><td>{money(total.mensalidade)}/mês</td></tr>
-    <tr><td>Primeiro mês (total inicial + mensalidade)</td><td>{money(total.primeiroMes)}</td></tr></>}
+    {total.mensalidade>0&&<tr><td>Mensalidade contábil · primeiro mês (inicial + mensalidade)</td>
+      <td>{money(total.mensalidade)}/mês · {money(total.primeiroMes)}</td></tr>}
    </tbody></table>
    <p className="budget-obs"><b>Forma de pagamento:</b> {terms.pagamento}</p>
    {form.observacoes&&<p className="budget-obs">{form.observacoes}</p>}
-   <div className="budget-sign"><span>{form.responsavelMeton||'MetOn Inteligência Contábil'}</span>
-     <small>{budgetNumber} · emitido em {today} · validade até {validUntil}</small></div>
-   <p className="budget-disclaimer">Custas de órgãos são estimativas de referência e podem variar conforme município, CNAE, metragem,
-     capital social e tabela vigente na data do protocolo; o valor final é o da guia emitida. {total.aConfirmar>0?
-     total.aConfirmar+' item(ns) marcado(s) como “a confirmar” ainda dependem dessa conferência.':''}
-     Tributos mensais da empresa não estão incluídos neste total, salvo a mensalidade contábil quando informada.</p>
+   <div className="budget-sign"><span>{form.responsavelMeton||'MetOn Inteligência Contábil'}</span></div>
+   <p className="budget-disclaimer">Custas são estimativas; o valor final é o da guia do órgão na data do protocolo
+     {total.aConfirmar>0?' ('+total.aConfirmar+' item(ns) a confirmar)':''}. Tributos mensais da empresa não estão neste total.</p>
+   <footer className="budget-print-foot">MetOn Inteligência Contábil · {form.contatoMeton||METON_CONTACT_LINE}</footer>
   </article>
  </div>;
 }
