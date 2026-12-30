@@ -1,11 +1,11 @@
 import assert from 'node:assert';
-import {buildContent,classifyCnae,defaultCosts,totals} from '../src/budgetProposal.js';
+import {blankCosts,blankForm,buildContent,buildTimeline,classifyCnae,referenceCosts,totals} from '../src/budgetProposal.js';
 let n=0;const ok=(name,fn)=>{fn();n++;console.log('ok',n,'-',name)};
 // Caso Camila Romero: odontologia SLU sem funcionários
 const camila={tipo:'abertura',cliente:'Camila Romero',cnaePrincipal:'8630-5/04',uf:'GO',municipio:'Anápolis',
  regime:'Simples Nacional',funcionarios:'nao',conselho:'CRO-GO',honorarioServico:800,mensalidade:450};
 ok('odontologia classifica como saúde',()=>assert.equal(classifyCnae(camila.cnaePrincipal).segment,'saude'));
-const cc=buildContent(camila),costs=defaultCosts(camila);
+const cc=buildContent(camila),costs=referenceCosts(camila);
 ok('escopo inclui CRO e licença sanitária',()=>{
  assert.ok(cc.escopo.some(i=>i.includes('conselho de classe')));
  assert.ok(cc.obrigatoriedades.some(i=>i.includes('CRO-GO')));
@@ -14,7 +14,8 @@ ok('acessórias: NFS-e, PGDAS-D e Dmed',()=>{
  assert.ok(cc.cliente.some(i=>i.includes('NFS-e')));
  assert.ok(cc.contabilidade.some(i=>i.includes('PGDAS-D')));
  assert.ok(cc.contabilidade.some(i=>i.includes('Dmed')));});
-ok('custas GO: junta 192, receita 0, conselho 655',()=>{
+ok('custas nascem em branco; referência opcional GO: junta 192, receita 0, conselho 655',()=>{
+ assert.ok(blankCosts(camila).every(r=>r.amount===''));
  assert.equal(costs.find(r=>r.id==='junta').amount,192);
  assert.equal(costs.find(r=>r.id==='receita').amount,0);
  assert.equal(costs.find(r=>r.id==='conselho').amount,655);});
@@ -41,7 +42,7 @@ ok('CNAE desconhecido não inventa conselho',()=>{
 console.log(n+'/'+n+' testes orçamento abertura/alteração/baixa passaram.');
 
 // ---------- Melhorias v2 ----------
-const {METON_CONTACT,METON_CONTACT_LINE,commercialTerms,duplicateDraft,fatorR,regimeComparison,simplesRate,upsertDraft,validateBudget,...budgetModule}=await import('../src/budgetProposal.js');
+const {METON_CONTACT,METON_CONTACT_LINE,MOTIVATIONAL_PHRASES,accountantText,benefitText,commercialTerms,duplicateDraft,fatorR,nextMotivationalPhrase,regimeComparison,simplesRate,upsertDraft,validateBudget,...budgetModule}=await import('../src/budgetProposal.js');
 const camila2={...camila,faturamentoEstimado:20000,proLabore:5600,incluirFatorR:'auto',incluirComparativo:'sim',aliquotaIss:2,formaPagamento:'avista'};
 ok('sem modelos prontos; contato MetOn padrão na proposta',()=>{
  assert.equal(budgetModule.PRESETS,undefined);
@@ -84,3 +85,42 @@ ok('rascunhos: upsert ordena, duplicar gera cópia nomeada',()=>{
  const copy=duplicateDraft(d,'3','2026-12-29T12:00:00Z');
  assert.equal(copy.name,'Camila (cópia)');assert.equal(copy.form.cliente,'Camila');});
 console.log('total com melhorias v2: '+n+' testes passaram.');
+
+// ---------- v3: neutralidade, linha do tempo, contador, frase ----------
+ok('formulário nasce limpo e neutro, sem atividade nem valores',()=>{
+ const f=blankForm();
+ for(const k of ['cliente','natureza','porte','regime','cnaePrincipal','cnaeDescricao','municipio','uf','socios','funcionarios','conselho','honorarioServico','mensalidade','faturamentoEstimado','proLabore','aliquotaIss','contadorNome','contadorCrc'])
+  assert.equal(f[k],'',k+' deveria nascer vazio');
+ assert.equal(f.incluirComparativo,'nao');
+ assert.ok(!JSON.stringify(f).toLowerCase().includes('odontol'));
+ assert.ok(MOTIVATIONAL_PHRASES.includes(f.fraseMotivadora));});
+ok('linha do tempo por tipo, com responsáveis separados',()=>{
+ const ab=buildTimeline(camila);
+ assert.ok(ab.length>=7);
+ assert.ok(ab.some(e=>e.titulo.includes('Junta Comercial')&&e.responsavel==='contabilidade'));
+ assert.ok(ab.some(e=>e.responsavel==='cliente'));
+ assert.ok(ab.some(e=>e.titulo.toLowerCase().includes('conselho')));
+ const bx=buildTimeline({...camila,tipo:'baixa'});
+ assert.ok(bx.some(e=>e.titulo.toLowerCase().includes('distrato')));
+ const al=buildTimeline({tipo:'alteracao',cnaePrincipal:'4712-1/00'});
+ assert.ok(al.some(e=>e.titulo.toLowerCase().includes('alteração')));
+ const generica=buildTimeline({tipo:'abertura',cnaePrincipal:''});
+ assert.ok(!generica.some(e=>e.titulo.toLowerCase().includes('conselho')));});
+ok('benefício antes do preço: texto por tipo e editável',()=>{
+ assert.ok(benefitText({tipo:'abertura'}).length>40);
+ assert.notEqual(benefitText({tipo:'abertura'}),benefitText({tipo:'baixa'}));
+ assert.equal(benefitText({tipo:'abertura',beneficio:'Texto meu'}),'Texto meu');});
+ok('contador responsável descrito, sem inventar nome/CRC',()=>{
+ const vazio=accountantText({});
+ assert.equal(vazio.completo,false);assert.ok(vazio.papel.includes('Responsável técnico'));
+ const cheio=accountantText({contadorNome:'Fulano',contadorCrc:'CRC-GO 1'});
+ assert.equal(cheio.completo,true);assert.equal(cheio.nome,'Fulano');
+ const w=validateBudget({tipo:'abertura',cliente:'X',cnaePrincipal:'1',municipio:'Y',uf:'GO',honorarioServico:10},[]);
+ assert.ok(w.some(x=>x.includes('Contador responsável')));});
+ok('frase motivadora rotativa, sem repetir a anterior',()=>{
+ assert.ok(MOTIVATIONAL_PHRASES.length>=12);
+ for(let i=0;i<50;i++){
+  const atual=MOTIVATIONAL_PHRASES[i%MOTIVATIONAL_PHRASES.length];
+  assert.notEqual(nextMotivationalPhrase(atual),atual);}
+ assert.ok(MOTIVATIONAL_PHRASES.every(f=>f.length<=90));});
+console.log('total com v3: '+n+' testes passaram.');

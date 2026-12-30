@@ -23,7 +23,7 @@ export function classifyCnae(cnae){
  return{segment:'servicos',label:'Serviços'};
 }
 const COUNCILS=[
- [/^8630/,'Conselho Regional de Odontologia/Medicina conforme a atividade (ex.: CRO-GO para odontologia), com responsável técnico'],
+ [/^8630/,'Conselho de classe da atividade, com responsável técnico quando exigido'],
  [/^86/,'Conselho de classe da área da saúde correspondente, com responsável técnico quando exigido'],
  [/^6911/,'OAB — inscrição/registro conforme a forma de atuação'],
  [/^6920/,'CRC — registro da empresa e do responsável técnico contábil'],
@@ -38,21 +38,30 @@ export function councilFor(cnae,manual){
  for(const[re,text]of COUNCILS)if(re.test(code))return text;
  return '';
 }
-export function defaultCosts(form){
+// Custas nascem em branco: nenhum valor é pré-definido na proposta.
+// A referência só entra se o contador acionar o botão opcional na tela.
+function costRows(form){
  const seg=classifyCnae(form.cnaePrincipal).segment;
  const council=councilFor(form.cnaePrincipal,form.conselho);
- const go=String(form.uf||'').toUpperCase()==='GO';
- const juntaNote=go?'Referência JUCEG 2026 p/ ME: R$ 192 contrato padrão a R$ 352 contrato próprio':'Tabela da Junta do estado — confirmar na guia';
  const rows=[
-  {id:'junta',label:form.tipo==='abertura'?'Junta Comercial — registro do contrato/ato':form.tipo==='alteracao'?'Junta Comercial — registro da alteração':'Junta Comercial — registro do distrato/baixa',amount:go?192:0,note:juntaNote,confirm:!go},
-  {id:'receita',label:'Receita Federal — CNPJ e opção de regime',amount:0,note:'Sem taxa federal de inscrição',confirm:false},
-  {id:'prefeitura',label:'Prefeitura — cadastro municipal / alvará',amount:345,note:'Estimativa média; varia por município, metragem e atividade — confirmar',confirm:true},
+  {id:'junta',label:form.tipo==='abertura'?'Junta Comercial — registro do contrato/ato':form.tipo==='alteracao'?'Junta Comercial — registro da alteração':'Junta Comercial — registro do distrato/baixa',amount:'',note:'Valor da tabela da Junta do estado, confirmado na guia',confirm:true},
+  {id:'receita',label:'Receita Federal — CNPJ e opção de regime',amount:'',note:'Em geral sem taxa federal de inscrição; preencher se houver custo',confirm:false},
+  {id:'prefeitura',label:'Prefeitura — cadastro municipal / alvará',amount:'',note:'Varia por município, metragem e atividade — confirmar na guia',confirm:true},
  ];
- if(['saude','alimentacao','beleza'].includes(seg))rows.push({id:'sanitaria',label:'Licença sanitária / vigilância',amount:0,note:'Valor municipal a confirmar conforme atividade e local',confirm:true});
- if(council)rows.push({id:'conselho',label:'Conselho de classe — inscrição da empresa',amount:seg==='saude'?655:0,note:seg==='saude'?'Referência: inscrição + certificado; anuidade e isenções conforme o conselho':'Taxa e anuidade conforme o conselho — confirmar',confirm:true});
- if(seg==='comercio'||seg==='industria')rows.push({id:'estadual',label:'Inscrição estadual (ICMS), se houver circulação de mercadorias',amount:0,note:'Sem taxa presumida; confirmar exigência pela operação',confirm:true});
- rows.push({id:'certificado',label:'Certificado digital e-CNPJ (anual)',amount:300,note:'Referência de mercado R$ 180–500/ano conforme certificadora',confirm:true});
+ if(['saude','alimentacao','beleza'].includes(seg))rows.push({id:'sanitaria',label:'Licença sanitária / vigilância',amount:'',note:'Valor municipal a confirmar conforme atividade e local',confirm:true});
+ if(council)rows.push({id:'conselho',label:'Conselho de classe — inscrição da empresa',amount:'',note:'Taxa, anuidade e isenções conforme o conselho — confirmar',confirm:true});
+ if(seg==='comercio'||seg==='industria')rows.push({id:'estadual',label:'Inscrição estadual (ICMS), se houver circulação de mercadorias',amount:'',note:'Confirmar exigência e eventual taxa pela operação',confirm:true});
+ rows.push({id:'certificado',label:'Certificado digital e-CNPJ (anual)',amount:'',note:'Conforme certificadora e validade escolhidas',confirm:true});
  return rows;
+}
+export function blankCosts(form){return costRows(form)}
+export function defaultCosts(form){return blankCosts(form)}
+// Sugestão opcional, acionada manualmente: nunca preenche sozinha.
+export function referenceCosts(form){
+ const seg=classifyCnae(form.cnaePrincipal).segment;
+ const go=String(form.uf||'').toUpperCase()==='GO';
+ const ref={junta:go?192:'',receita:0,prefeitura:345,sanitaria:'',conselho:seg==='saude'?655:'',estadual:'',certificado:300};
+ return costRows(form).map(r=>({...r,amount:ref[r.id]??'',note:r.note+' · referência aplicada manualmente, conferir na guia'}));
 }
 export function buildContent(form){
  const seg=classifyCnae(form.cnaePrincipal);
@@ -92,7 +101,7 @@ export function buildContent(form){
  ];
  const regime=String(form.regime||'').toLowerCase();
  const cliente=[
-  seg.segment==='comercio'||seg.segment==='industria'?'Emitir NF-e/NFC-e de cada venda; controlar estoque':'Emitir NFS-e de cada atendimento (recibo eletrônico)',
+  seg.segment==='comercio'||seg.segment==='industria'?'Emitir NF-e/NFC-e de cada venda; controlar estoque':'Emitir NFS-e de cada serviço prestado (recibo eletrônico)',
   'Enviar notas, extratos e comprovantes; pagar guias pela conta PJ',
   'Manter licenças/conselho/cadastro atualizados e comunicar mudanças',
   ...(form.funcionarios==='sim'?['Informar admissões, demissões, férias e ponto (folha/eSocial)']:['Sem funcionários: avisar se contratar (ativa folha/eSocial)']),
@@ -164,7 +173,7 @@ export function regimeComparison(form){
  if(base<=0)return{rows:[],premissas:[]};
  const seg=classifyCnae(form.cnaePrincipal).segment;
  const comercio=seg==='comercio'||seg==='industria';
- const iss=num(form.aliquotaIss||2)/100;
+ const iss=num(form.aliquotaIss)/100;
  const scenarios=[['Metade do estimado',base/2],['Faturamento estimado',base],['Dobro do estimado',base*2]];
  const rows=scenarios.map(([label,monthly])=>{
   const simplesIII=monthly*simplesRate(comercio?'I':'III',monthly);
@@ -178,7 +187,7 @@ export function regimeComparison(form){
  const premissas=[
   'Simulação ilustrativa com faturamento estável; RBT12 = faturamento mensal × 12, tabelas do Simples de 2026.',
   comercio?'Lucro Presumido: presunções IRPJ 8% / CSLL 12%, PIS/Cofins 3,65%; ICMS não incluído (depende de produto/estado).'
-   :'Lucro Presumido: presunções IRPJ/CSLL 32%, PIS/Cofins 3,65% e ISS estimado de '+(form.aliquotaIss||2)+'% (confirmar no município).',
+   :'Lucro Presumido: presunções IRPJ/CSLL 32%, PIS/Cofins 3,65% e ISS de '+(num(form.aliquotaIss)>0?form.aliquotaIss+'% informado':'não informado (0% nesta simulação)')+' (confirmar no município).',
   ...(comercio?[]:['Autônomo/CNPJ técnico: INSS 20% até o teto, ISS estimado, CBS/IBS 4,20% (redução de 60% p/ saúde) e IRPF com livro-caixa de 30% e redução da Lei 15.270/2025 aproximada.']),
   'Não inclui honorários contábeis, anuidades, folha de funcionários nem créditos tributários. Conferir no estudo de enquadramento antes de decidir.',
  ];
@@ -237,7 +246,8 @@ export function validateBudget(form,costs){
  if(!String(form.cliente||'').trim())warnings.push('Cliente/prospect não informado: a proposta sai sem destinatário.');
  if(!onlyDigits(form.cnaePrincipal))warnings.push('CNAE principal não informado: obrigatoriedades e conselho ficam genéricos.');
  if(!String(form.municipio||'').trim()||!String(form.uf||'').trim())warnings.push('Município/UF não informados: custas municipais e de Junta ficam sem referência.');
- if(num(form.honorarioServico)<=0)warnings.push('Honorários MetOn zerados: confira se é cortesia ou falta preencher.');
+ if(num(form.honorarioServico)<=0)warnings.push('Honorários MetOn não informados: preencha o valor ou confirme se é cortesia.');
+ if(!String(form.contadorNome||'').trim()||!String(form.contadorCrc||'').trim())warnings.push('Contador responsável sem nome e/ou CRC: complete para a proposta sair identificada.');
  const semValor=costs.filter(r=>r.confirm&&num(r.amount)<=0);
  if(semValor.length)warnings.push(semValor.length+' custa(s) “a confirmar” sem valor ('+semValor.map(r=>r.label.split(' — ')[0]).join(', ')+'): total inicial pode ficar abaixo do real.');
  if(fatorRAplica(form)&&num(form.faturamentoEstimado)<=0)warnings.push('Atividade sujeita ao Fator R sem faturamento estimado: pró-labore mínimo não calculado.');
@@ -251,4 +261,85 @@ export function upsertDraft(list,draft){
 }
 export function duplicateDraft(draft,newId,now){
  return{...JSON.parse(JSON.stringify(draft)),id:newId,name:(draft.name||'Orçamento')+' (cópia)',updatedAt:now};
+}
+
+// ---------- Neutralidade, benefício, linha do tempo, contador, frase ----------
+// Formulário nasce limpo e neutro: nenhuma atividade nem valor pré-definidos.
+// Só o contato da MetOn vem como padrão editável.
+export function blankForm(){
+ return{tipo:'abertura',cliente:'',documento:'',contato:'',natureza:'',porte:'',regime:'',
+  cnaePrincipal:'',cnaeDescricao:'',cnaesSecundarios:'',municipio:'',uf:'',socios:'',funcionarios:'',
+  conselho:'',honorarioServico:'',mensalidade:'',validadeDias:'',observacoes:'',
+  faturamentoEstimado:'',proLabore:'',incluirFatorR:'auto',incluirComparativo:'nao',aliquotaIss:'',
+  formaPagamento:'',parcelas:'',entradaPercentual:'',numeroOrcamento:'',
+  contatoMeton:METON_CONTACT_LINE,contadorNome:'',contadorCrc:'',contadorPapel:'',
+  beneficio:'',fraseMotivadora:nextMotivationalPhrase('')};
+}
+export const MOTIVATIONAL_PHRASES=[
+ 'Empresa organizada hoje é decisão tranquila amanhã.',
+ 'Começar certo custa menos do que corrigir depois.',
+ 'Clareza nos números, liberdade para cuidar do negócio.',
+ 'Cada etapa no prazo, sem surpresa no caminho.',
+ 'Regularidade não é burocracia: é proteção para o seu trabalho.',
+ 'Quem entende os próprios números decide com confiança.',
+ 'Um passo de cada vez, todos na direção certa.',
+ 'Organização é o primeiro lucro de qualquer empresa.',
+ 'Previsibilidade transforma esforço em crescimento.',
+ 'Cuidar da empresa também é cuidar de quem trabalha nela.',
+ 'Boa gestão começa antes da primeira nota emitida.',
+ 'Transparência hoje, tranquilidade em cada fechamento.',
+ 'Estrutura certa, rotina leve, foco no cliente.',
+ 'Planejar é trocar urgência por estratégia.',
+ 'Sua empresa merece começar, mudar ou encerrar sem pendência.',
+ 'Informação em dia é tempo ganho para o que importa.',
+];
+export function nextMotivationalPhrase(previous,random=Math.random){
+ const pool=MOTIVATIONAL_PHRASES.filter(f=>f!==previous);
+ return pool[Math.floor(random()*pool.length)]||MOTIVATIONAL_PHRASES[0];
+}
+export function benefitText(form){
+ if(String(form.beneficio||'').trim())return form.beneficio.trim();
+ const tipo=form.tipo;
+ if(tipo==='alteracao')return 'Alteração feita com análise de impacto: cadastro, licenças e obrigações continuam coerentes, sem retrabalho nem risco de operar com dado desatualizado.';
+ if(tipo==='baixa')return 'Encerramento limpo e documentado: pendências levantadas antes da baixa, cadastros encerrados na ordem certa e guarda de documentos orientada, sem dívida esquecida voltando depois.';
+ return 'Empresa aberta já na estrutura certa para a atividade: regime, cadastros e licenças coerentes desde o primeiro dia, rotina de notas e guias organizada e prazos acompanhados, para você focar no trabalho e não na burocracia.';
+}
+export function accountantText(form){
+ const nome=String(form.contadorNome||'').trim(),crc=String(form.contadorCrc||'').trim();
+ const papel=String(form.contadorPapel||'').trim()||
+  'Responsável técnico pela condução deste serviço: análise do enquadramento, protocolos, conferência dos deferimentos e orientação das obrigações da empresa, com registro ativo no Conselho Regional de Contabilidade.';
+ return{nome:nome||'A informar',crc:crc||'CRC a informar',papel,completo:!!(nome&&crc)};
+}
+export function buildTimeline(form){
+ const seg=classifyCnae(form.cnaePrincipal).segment;
+ const council=councilFor(form.cnaePrincipal,form.conselho);
+ const extra=[];
+ if(['saude','alimentacao','beleza'].includes(seg))extra.push({titulo:'Licença sanitária',descricao:'Protocolo junto à vigilância e liberação do local de atividade.',responsavel:'contabilidade'});
+ if(council)extra.push({titulo:'Conselho de classe',descricao:'Inscrição/atualização da empresa e do responsável técnico.',responsavel:'contabilidade'});
+ if(seg==='comercio'||seg==='industria')extra.push({titulo:'Inscrição estadual',descricao:'Cadastro de ICMS e parametrização de notas, quando aplicável.',responsavel:'contabilidade'});
+ if(form.tipo==='alteracao')return[
+  {titulo:'Análise da alteração',descricao:'Conferência do cadastro atual e do impacto fiscal/contratual da mudança.',responsavel:'contabilidade'},
+  {titulo:'Documentos',descricao:'Envio e conferência dos documentos da alteração.',responsavel:'cliente'},
+  {titulo:'Alteração contratual',descricao:'Elaboração e registro na Junta Comercial.',responsavel:'contabilidade'},
+  {titulo:'Cadastros atualizados',descricao:'CNPJ, prefeitura, licenças e conselho ajustados ao novo cadastro.',responsavel:'contabilidade'},
+  ...extra,
+  {titulo:'Rotina reajustada',descricao:'Notas, regime e obrigações reparametrizados; conferência final com você.',responsavel:'ambos'},
+ ];
+ if(form.tipo==='baixa')return[
+  {titulo:'Levantamento de pendências',descricao:'Débitos, declarações e obrigações em aberto antes de encerrar.',responsavel:'contabilidade'},
+  {titulo:'Regularização',descricao:'Pagamento e entrega do que estiver pendente.',responsavel:'cliente'},
+  {titulo:'Distrato e Junta Comercial',descricao:'Ato de extinção elaborado e registrado.',responsavel:'contabilidade'},
+  {titulo:'Baixa dos cadastros',descricao:'CNPJ, cadastro municipal/estadual, licenças e conselho encerrados.',responsavel:'contabilidade'},
+  ...extra.map(e=>({...e,titulo:'Encerramento: '+e.titulo.toLowerCase()})),
+  {titulo:'Obrigações finais',descricao:'Declarações de encerramento e orientação de guarda de documentos.',responsavel:'ambos'},
+ ];
+ return[
+  {titulo:'Definição da estrutura',descricao:'Natureza, porte, CNAEs e regime mais adequados à atividade.',responsavel:'ambos'},
+  {titulo:'Documentos e viabilidade',descricao:'Envio dos documentos e consulta de nome/endereço.',responsavel:'cliente'},
+  {titulo:'Contrato e Junta Comercial',descricao:'Contrato social/ato constitutivo elaborado e registrado.',responsavel:'contabilidade'},
+  {titulo:'CNPJ e regime',descricao:'Inscrição na Receita Federal e opção de regime, com contador responsável declarado.',responsavel:'contabilidade'},
+  {titulo:'Prefeitura e notas',descricao:'Cadastro municipal, alvará e liberação para emitir notas.',responsavel:'contabilidade'},
+  ...extra,
+  {titulo:'Início da rotina',descricao:'Certificado digital, conta PJ, emissor de notas e calendário de obrigações.',responsavel:'ambos'},
+ ];
 }

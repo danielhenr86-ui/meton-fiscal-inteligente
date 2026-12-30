@@ -1,12 +1,12 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen} from 'lucide-react';
-import {SERVICE_TYPES,METON_CONTACT_LINE,buildContent,commercialTerms,defaultCosts,duplicateDraft,fatorR,regimeComparison,totals,upsertDraft,validateBudget} from './budgetProposal';
-const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const blank={tipo:'abertura',cliente:'',documento:'',contato:'',natureza:'SLU — Sociedade Limitada Unipessoal',porte:'ME — Microempresa',regime:'Simples Nacional',cnaePrincipal:'',cnaeDescricao:'',cnaesSecundarios:'',municipio:'Anápolis',uf:'GO',socios:'1',funcionarios:'nao',conselho:'',honorarioServico:'',mensalidade:'',validadeDias:'10',observacoes:'',faturamentoEstimado:'',proLabore:'',incluirFatorR:'auto',incluirComparativo:'sim',aliquotaIss:'2',formaPagamento:'avista',parcelas:'2',entradaPercentual:'50',numeroOrcamento:'',contatoMeton:METON_CONTACT_LINE,responsavelMeton:'Daniel Henrique — MetOn Inteligência Contábil'};
+import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen,RefreshCw,FilePlus2} from 'lucide-react';
+import {SERVICE_TYPES,METON_CONTACT_LINE,accountantText,benefitText,blankCosts,blankForm,buildContent,buildTimeline,commercialTerms,duplicateDraft,fatorR,nextMotivationalPhrase,referenceCosts,regimeComparison,totals,upsertDraft,validateBudget} from './budgetProposal';
+const money=v=>Number(String(v??'').replace(',','.'))>0||v===0||v==='0'?Number(String(v).replace(',','.')).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'a informar';
+const moneyOrZero=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function BudgetProposal({org,canWrite,notify}){
- const key='meton-budget-draft-'+(org||'local');
- const [form,setForm]=useState(()=>{try{const f={...blank,...JSON.parse(localStorage.getItem(key)||'{}').form};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;return f}catch{return blank}});
- const [costs,setCosts]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').costs||defaultCosts(blank)}catch{return defaultCosts(blank)}});
+ const key='meton-budget-draft-v3-'+(org||'local'); // v3: nasce limpo e neutro, sem valores pré-definidos
+ const [form,setForm]=useState(()=>{try{const saved=JSON.parse(localStorage.getItem(key)||'{}').form;const f={...blankForm(),...(saved||{})};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;if(!f.fraseMotivadora)f.fraseMotivadora=nextMotivationalPhrase('');return f}catch{return blankForm()}});
+ const [costs,setCosts]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').costs||blankCosts(blankForm())}catch{return blankCosts(blankForm())}});
  const [extras,setExtras]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').extras||[]}catch{return[]}});
  const [touchedCosts,setTouchedCosts]=useState(false);
  const draftsKey='meton-budget-drafts-'+(org||'local');
@@ -19,22 +19,27 @@ export default function BudgetProposal({org,canWrite,notify}){
  const fr=useMemo(()=>fatorR(form),[form]);
  const comparison=useMemo(()=>regimeComparison(form),[form]);
  const terms=useMemo(()=>commercialTerms(form),[form]);
+ const timeline=useMemo(()=>buildTimeline(form),[form]);
+ const accountant=useMemo(()=>accountantText(form),[form]);
+ const benefit=useMemo(()=>benefitText(form),[form]);
  const warnings=useMemo(()=>validateBudget(form,costs),[form,costs]);
  const today=new Date().toLocaleDateString('pt-BR');
  const budgetNumber=form.numeroOrcamento||('ORC-'+new Date().toISOString().slice(0,10).replace(/-/g,''));
- const validUntil=useMemo(()=>{const d=new Date();d.setDate(d.getDate()+(Number(form.validadeDias)||10));return d.toLocaleDateString('pt-BR')},[form.validadeDias]);
+ const validUntil=useMemo(()=>{const dias=Number(form.validadeDias);if(!dias)return 'a definir';const d=new Date();d.setDate(d.getDate()+dias);return d.toLocaleDateString('pt-BR')},[form.validadeDias]);
  const set=(field,value)=>setForm(old=>{
    const next={...old,[field]:value};
-   if(['tipo','cnaePrincipal','uf','conselho'].includes(field)&&!touchedCosts)setCosts(defaultCosts(next));
+   if(['tipo','cnaePrincipal','uf','conselho'].includes(field))
+     setCosts(prev=>{const typed=Object.fromEntries(prev.map(r=>[r.id,r.amount]));
+       return blankCosts(next).map(r=>({...r,amount:typed[r.id]??''}))});
    return next;
  });
  const setCost=(id,field,value)=>{setTouchedCosts(true);setCosts(old=>old.map(r=>r.id===id?{...r,[field]:value}:r))};
- const resetCosts=()=>{setTouchedCosts(false);setCosts(defaultCosts(form));notify?.('Custas recalculadas pela tabela de referência.')};
- const clear=()=>{setForm(blank);setExtras([]);setTouchedCosts(false);setCosts(defaultCosts(blank));setDraftName('');};
+ const applyReference=()=>{setTouchedCosts(true);setCosts(referenceCosts(form));notify?.('Valores de referência aplicados como sugestão. Confira cada um na guia do órgão.')};
+ const clear=()=>{const fresh=blankForm();fresh.fraseMotivadora=nextMotivationalPhrase(form.fraseMotivadora);setForm(fresh);setExtras([]);setTouchedCosts(false);setCosts(blankCosts(fresh));setDraftName('');notify?.('Nova proposta limpa, com frase nova.');};
  const saveDraft=()=>{const name=draftName.trim()||form.cliente.trim()||'Orçamento sem nome';
    const draft={id:crypto.randomUUID(),name,updatedAt:new Date().toISOString(),form,costs,extras};
    setDrafts(old=>upsertDraft(old,draft));notify?.('Rascunho salvo neste navegador: '+name);};
- const loadDraft=d=>{const f={...blank,...d.form};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;setForm(f);setCosts(d.costs||defaultCosts(d.form));setExtras(d.extras||[]);setTouchedCosts(true);setDraftName(d.name);notify?.('Rascunho aberto: '+d.name);};
+ const loadDraft=d=>{const f={...blankForm(),...d.form};if(!f.contatoMeton)f.contatoMeton=METON_CONTACT_LINE;if(!f.fraseMotivadora)f.fraseMotivadora=nextMotivationalPhrase('');setForm(f);setCosts(d.costs||blankCosts(d.form));setExtras(d.extras||[]);setTouchedCosts(true);setDraftName(d.name);notify?.('Rascunho aberto: '+d.name);};
  const exportJson=()=>{
   const blob=new Blob([JSON.stringify({form,costs,extras,content,total,validUntil},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -52,8 +57,8 @@ export default function BudgetProposal({org,canWrite,notify}){
  return <div className="budget-proposal">
   <section className="panel budget-form-panel">
    <div className="panel-title"><div><span className="eyebrow">ORÇAMENTO · ABERTURA / ALTERAÇÃO / BAIXA</span><h3>Dados do orçamento</h3>
-   <p className="muted">Custas, conteúdo e totais atualizam ao digitar. Rascunho salvo neste navegador.</p></div>
-   <div className="inline-actions"><button className="secondary" onClick={clear}><RotateCcw size={15}/> Limpar</button></div></div>
+   <p className="muted">Formulário limpo e neutro: nada vem pré-definido. Conteúdo e totais se montam do que você preencher. Rascunho salvo neste navegador.</p></div>
+   <div className="inline-actions"><button className="secondary" onClick={clear}><FilePlus2 size={15}/> Nova proposta</button></div></div>
    <div className="segmented budget-type" role="tablist" aria-label="Tipo de serviço">
     {Object.entries(SERVICE_TYPES).map(([id,item])=><button key={id} type="button" role="tab" aria-selected={form.tipo===id}
       className={form.tipo===id?'selected':''} onClick={()=>set('tipo',id)}>{item.label}</button>)}
@@ -62,23 +67,23 @@ export default function BudgetProposal({org,canWrite,notify}){
      <b><AlertTriangle size={15}/> Confira antes de enviar (não bloqueia a geração)</b>
      <ul>{warnings.map(w=><li key={w}>{w}</li>)}</ul></div>}
    <div className="form-grid budget-grid">
-    {field('Cliente / prospect','cliente',{placeholder:'Ex.: Camila Romero'})}
+    {field('Cliente / prospect','cliente',{placeholder:'Nome do cliente ou da empresa'})}
     {field('CPF/CNPJ (opcional)','documento')}
     {field('Contato (WhatsApp/e-mail)','contato')}
     <label className="field">Natureza jurídica<select value={form.natureza} disabled={!canWrite} onChange={e=>set('natureza',e.target.value)}>
-      {['SLU — Sociedade Limitada Unipessoal','LTDA — Sociedade Limitada','Empresário Individual','MEI','Sociedade Simples','Outra'].map(v=><option key={v}>{v}</option>)}</select></label>
+      {['','SLU — Sociedade Limitada Unipessoal','LTDA — Sociedade Limitada','Empresário Individual','MEI','Sociedade Simples','Outra'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
     <label className="field">Porte<select value={form.porte} disabled={!canWrite} onChange={e=>set('porte',e.target.value)}>
-      {['MEI','ME — Microempresa','EPP — Empresa de Pequeno Porte','Demais'].map(v=><option key={v}>{v}</option>)}</select></label>
+      {['','MEI','ME — Microempresa','EPP — Empresa de Pequeno Porte','Demais'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
     <label className="field">Regime tributário pretendido<select value={form.regime} disabled={!canWrite} onChange={e=>set('regime',e.target.value)}>
-      {['Simples Nacional','Lucro Presumido','Lucro Real','MEI / Simei','A definir'].map(v=><option key={v}>{v}</option>)}</select></label>
-    {field('CNAE principal','cnaePrincipal',{placeholder:'Ex.: 8630-5/04'})}
-    {field('Descrição da atividade','cnaeDescricao',{placeholder:'Ex.: Atividade odontológica'})}
+      {['','Simples Nacional','Lucro Presumido','Lucro Real','MEI / Simei','A definir'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
+    {field('CNAE principal','cnaePrincipal',{placeholder:'0000-0/00'})}
+    {field('Descrição da atividade','cnaeDescricao',{placeholder:'Atividade principal exercida'})}
     {field('CNAEs secundários','cnaesSecundarios',{placeholder:'Separados por vírgula'})}
     {field('Município','municipio')}{field('UF','uf',{maxLength:2})}
     {field('Nº de sócios','socios',{type:'number',min:0})}
     <label className="field">Funcionários<select value={form.funcionarios} disabled={!canWrite} onChange={e=>set('funcionarios',e.target.value)}>
-      <option value="nao">Não</option><option value="sim">Sim</option></select></label>
-    {field('Conselho de classe (se houver)','conselho',{placeholder:'Ex.: CRO-GO'})}
+      <option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+    {field('Conselho de classe (se houver)','conselho',{placeholder:'Se houver conselho de classe'})}
     {field('Honorários MetOn — '+SERVICE_TYPES[form.tipo].verb+' (R$)','honorarioServico',{type:'number',min:0,step:'0.01'})}
     {field('Mensalidade contábil (R$/mês, se houver)','mensalidade',{type:'number',min:0,step:'0.01'})}
     {field('Validade da proposta (dias)','validadeDias',{type:'number',min:1})}
@@ -86,8 +91,8 @@ export default function BudgetProposal({org,canWrite,notify}){
    <div className="panel-title budget-subtitle"><div><h3>Fator R e comparativo de regimes</h3>
     <p className="muted">Para atividades sujeitas ao Fator R, o pró-labore mínimo de 28% é calculado do faturamento estimado.</p></div></div>
    <div className="form-grid budget-grid">
-    {field('Faturamento mensal estimado (R$)','faturamentoEstimado',{type:'number',min:0,step:'0.01',placeholder:'Ex.: 20000'})}
-    {field('Pró-labore mensal planejado (R$)','proLabore',{type:'number',min:0,step:'0.01',placeholder:'Ex.: 5600'})}
+    {field('Faturamento mensal estimado (R$)','faturamentoEstimado',{type:'number',min:0,step:'0.01',placeholder:'Valor mensal estimado'})}
+    {field('Pró-labore mensal planejado (R$)','proLabore',{type:'number',min:0,step:'0.01',placeholder:'Valor mensal planejado'})}
     {field('ISS estimado p/ comparativo (%)','aliquotaIss',{type:'number',min:0,step:'0.1'})}
     <label className="field">Quadro do Fator R na proposta<select value={form.incluirFatorR} disabled={!canWrite} onChange={e=>set('incluirFatorR',e.target.value)}>
       <option value="auto">Automático pela atividade</option><option value="sim">Incluir</option><option value="nao">Não incluir</option></select></label>
@@ -95,25 +100,42 @@ export default function BudgetProposal({org,canWrite,notify}){
       <option value="sim">Incluir (simulação ilustrativa)</option><option value="nao">Não incluir</option></select></label>
    </div>
    {fr.aplica&&<p className={'budget-fatorr '+(fr.anexo==='V'?'risk':'ok')} aria-live="polite">
-     Fator R: pró-labore mínimo de <b>{money(fr.proLaboreMinimo)}/mês</b> (28% de {money(fr.faturamento)}).
+     Fator R: pró-labore mínimo de <b>{moneyOrZero(fr.proLaboreMinimo)}/mês</b> (28% de {moneyOrZero(fr.faturamento)}).
      {fr.percentual!==null?' Informado: '+(fr.percentual*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% → Anexo '+fr.anexo+'.':''} {fr.alerta}</p>}
    <div className="panel-title budget-subtitle"><div><h3>Condições comerciais e identidade</h3>
     <p className="muted">Pagamento, incluído/não incluído, documentos e próximos passos entram na proposta automaticamente.</p></div></div>
    <div className="form-grid budget-grid">
     <label className="field">Forma de pagamento dos honorários<select value={form.formaPagamento} disabled={!canWrite} onChange={e=>set('formaPagamento',e.target.value)}>
-      <option value="avista">À vista na aprovação</option><option value="parcelado">Parcelado</option><option value="entrada">Entrada + parcelas</option></select></label>
+      <option value="">Selecione</option><option value="avista">À vista na aprovação</option><option value="parcelado">Parcelado</option><option value="entrada">Entrada + parcelas</option></select></label>
     {field('Nº de parcelas','parcelas',{type:'number',min:1})}
     {field('Entrada (%)','entradaPercentual',{type:'number',min:0,max:100})}
     {field('Nº do orçamento','numeroOrcamento',{placeholder:budgetNumber})}
     {field('Contato MetOn na proposta','contatoMeton',{placeholder:METON_CONTACT_LINE})}
-    {field('Responsável / assinatura','responsavelMeton')}
+   </div>
+   <div className="panel-title budget-subtitle"><div><h3>Contador responsável</h3>
+    <p className="muted">Nome e CRC aparecem descritos na proposta. Nada vem pré-preenchido.</p></div></div>
+   <div className="form-grid budget-grid">
+    {field('Nome do contador responsável','contadorNome',{placeholder:'Nome completo'})}
+    {field('CRC','contadorCrc',{placeholder:'Ex.: CRC-GO 000000/O-0'})}
+   </div>
+   <label className="field">Papel do contador responsável neste serviço<textarea value={form.contadorPapel} disabled={!canWrite}
+     onChange={e=>set('contadorPapel',e.target.value)} placeholder="Em branco, entra a descrição padrão do papel. Edite se quiser personalizar."/></label>
+   <div className="panel-title budget-subtitle"><div><h3>Benefício e frase da proposta</h3>
+    <p className="muted">A proposta abre pelo benefício/valor; o investimento vem depois. A frase muda a cada nova proposta.</p></div></div>
+   <label className="field">Texto de benefício (editável)<textarea value={form.beneficio} disabled={!canWrite}
+     onChange={e=>set('beneficio',e.target.value)} placeholder={benefit}/></label>
+   <div className="budget-draft-save">
+     <label className="field">Frase motivadora<input value={form.fraseMotivadora} disabled={!canWrite}
+       onChange={e=>set('fraseMotivadora',e.target.value)}/></label>
+     <button className="secondary" disabled={!canWrite}
+       onClick={()=>set('fraseMotivadora',nextMotivationalPhrase(form.fraseMotivadora))}><RefreshCw size={15}/> Trocar frase</button>
    </div>
    <label className="field">Observações para a proposta<textarea value={form.observacoes} disabled={!canWrite}
      onChange={e=>set('observacoes',e.target.value)} placeholder="Condições de pagamento, prazo estimado, documentos necessários..."/></label>
 
    <div className="panel-title budget-subtitle"><div><h3>Custas estimadas por órgão</h3>
-    <p className="muted">Tabela de referência editável. Item marcado “a confirmar” depende de município/CNAE e só fecha na guia.</p></div>
-    <button className="secondary" onClick={resetCosts}><Calculator size={15}/> Recalcular referência</button></div>
+    <p className="muted">Valores nascem em branco para você preencher. A referência é só uma sugestão opcional, acionada por você.</p></div>
+    <button className="secondary" onClick={applyReference}><Calculator size={15}/> Usar valores de referência (opcional)</button></div>
    <div className="budget-cost-list">{costs.map(row=><div className="budget-cost" key={row.id}>
      <div><b>{row.label}</b><small>{row.note}{row.confirm?' · a confirmar':''}</small></div>
      <label className="field">Valor (R$)<input type="number" min="0" step="0.01" value={row.amount} disabled={!canWrite}
@@ -134,7 +156,7 @@ export default function BudgetProposal({org,canWrite,notify}){
     <p className="muted">Vários orçamentos nomeados, duplicáveis. Ainda não entram no funil de propostas — isso é o bloco seguinte, com migration aprovada.</p></div></div>
    <div className="budget-draft-save">
      <label className="field">Nome do rascunho<input value={draftName} disabled={!canWrite}
-       placeholder={form.cliente||'Ex.: Camila Romero — abertura'} onChange={e=>setDraftName(e.target.value)}/></label>
+       placeholder={form.cliente||'Nome para identificar o rascunho'} onChange={e=>setDraftName(e.target.value)}/></label>
      <button className="secondary" disabled={!canWrite} onClick={saveDraft}><Save size={15}/> Salvar rascunho</button>
    </div>
    {drafts.length>0&&<ul className="budget-drafts">{drafts.map(d=><li key={d.id}>
@@ -156,27 +178,40 @@ export default function BudgetProposal({org,canWrite,notify}){
      <p>Preparada para <b>{form.cliente||'cliente a informar'}</b>{form.documento?' · '+form.documento:''}</p></div>
      <div className="budget-valid"><small>{budgetNumber} · {today}</small><b>Validade até {validUntil}</b>
      <small>{form.contatoMeton||METON_CONTACT_LINE}</small></div></header>
-   <p className="budget-structure">{form.natureza} · {form.porte} · {form.regime} · CNAE {form.cnaePrincipal||'a informar'}
-     {form.cnaeDescricao?' — '+form.cnaeDescricao:''} · {form.municipio}/{form.uf} · {form.socios} sócio(s) ·
-     {form.funcionarios==='sim'?' com funcionários':' sem funcionários'}</p>
-   <div className="budget-sections">
-    <section><h4>O que será feito</h4><ul>{content.escopo.map(i=><li key={i}>{i}</li>)}</ul></section>
-    <section><h4>Obrigatoriedades da atividade</h4><ul>{content.obrigatoriedades.map(i=><li key={i}>{i}</li>)}</ul></section>
-    <section><h4>Obrigações do cliente</h4><ul>{content.cliente.map(i=><li key={i}>{i}</li>)}</ul></section>
-    <section><h4>Obrigações da contabilidade</h4><ul>{content.contabilidade.map(i=><li key={i}>{i}</li>)}</ul></section>
+   <div className="budget-benefit"><h4>O que você ganha com este serviço</h4><p>{benefit}</p>
+     {form.fraseMotivadora&&<p className="budget-phrase">“{form.fraseMotivadora}”</p>}</div>
+   {(()=>{const parts=[form.natureza,form.porte,form.regime,
+     form.cnaePrincipal?'CNAE '+form.cnaePrincipal+(form.cnaeDescricao?' — '+form.cnaeDescricao:''):'',
+     [form.municipio,form.uf].filter(Boolean).join('/'),
+     form.socios?form.socios+' sócio(s)':'',
+     form.funcionarios==='sim'?'com funcionários':form.funcionarios==='nao'?'sem funcionários':''].filter(Boolean);
+     return parts.length>0&&<p className="budget-structure">{parts.join(' · ')}</p>})()}
+   <h4>Linha do tempo — como o serviço avança</h4>
+   <ol className="budget-timeline">{timeline.map((step,i)=><li key={step.titulo+i}>
+     <span className="budget-step-dot" aria-hidden="true">{i+1}</span>
+     <div><b>{step.titulo}</b>
+       <span className={'budget-owner owner-'+step.responsavel}>{step.responsavel==='contabilidade'?'Contabilidade':step.responsavel==='cliente'?'Cliente':'Juntos'}</span>
+       <p>{step.descricao}</p></div></li>)}</ol>
+   <div className="budget-obligations">
+    <section className="budget-obligation accounting"><h4>Serviços e obrigações da contabilidade</h4><p className="budget-obligation-note">Serviços na linha do tempo acima; rotina e obrigações abaixo.</p>
+      <ul>{content.contabilidade.map(i=><li key={i}>{i}</li>)}</ul></section>
+    <section className="budget-obligation client"><h4>Obrigações do cliente</h4>
+      <ul>{content.cliente.map(i=><li key={i}>{i}</li>)}</ul>
+      <h4 className="budget-obligation-sub">Obrigatoriedades da atividade</h4>
+      <ul>{content.obrigatoriedades.map(i=><li key={i}>{i}</li>)}</ul></section>
    </div>
-   {fr.aplica&&fr.faturamento>0&&<p className="budget-fator-line"><b>Fator R:</b> faturamento estimado {money(fr.faturamento)}/mês ·
-    pró-labore mínimo de <b>{money(fr.proLaboreMinimo)}/mês</b> (28%, só pró-labore bruto) para tender ao Anexo III
-    {fr.proLaboreInformado>0?' · planejado '+money(fr.proLaboreInformado)+' ('+(fr.percentual*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%) → Anexo '+fr.anexo:''}.
+   {fr.aplica&&fr.faturamento>0&&<p className="budget-fator-line"><b>Fator R:</b> faturamento estimado {moneyOrZero(fr.faturamento)}/mês ·
+    pró-labore mínimo de <b>{moneyOrZero(fr.proLaboreMinimo)}/mês</b> (28%, só pró-labore bruto) para tender ao Anexo III
+    {fr.proLaboreInformado>0?' · planejado '+moneyOrZero(fr.proLaboreInformado)+' ('+(fr.percentual*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%) → Anexo '+fr.anexo:''}.
     Manter desde o 1º mês (janela de 12 meses) evita o Anexo V.</p>}
    {form.incluirComparativo==='sim'&&comparison.rows.length>0&&<><h4>Comparativo ilustrativo de regimes (tributo mensal estimado)</h4>
     <div className="table-scroll"><table className="budget-table budget-compare"><thead><tr>
      <th>Cenário</th><th>Faturamento/mês</th><th>Simples{comparison.comercio?' Anexo I':' Anexo III'}</th>
      {!comparison.comercio&&<th>Simples Anexo V</th>}<th>Lucro Presumido</th>{!comparison.comercio&&<th>Autônomo / CNPJ técnico</th>}
     </tr></thead><tbody>
-     {comparison.rows.map(r=><tr key={r.label}><td>{r.label}</td><td>{money(r.monthly)}</td><td>{money(r.simplesIII)}</td>
-       {!comparison.comercio&&<td>{money(r.simplesV)}</td>}<td>{money(r.presumido)}</td>
-       {!comparison.comercio&&<td>{money(r.autonomo)}</td>}</tr>)}
+     {comparison.rows.map(r=><tr key={r.label}><td>{r.label}</td><td>{moneyOrZero(r.monthly)}</td><td>{moneyOrZero(r.simplesIII)}</td>
+       {!comparison.comercio&&<td>{moneyOrZero(r.simplesV)}</td>}<td>{moneyOrZero(r.presumido)}</td>
+       {!comparison.comercio&&<td>{moneyOrZero(r.autonomo)}</td>}</tr>)}
     </tbody></table></div>
     <p className="budget-disclaimer">Simulação ilustrativa, faturamento estável, tabelas do Simples de 2026; premissas completas no estudo de enquadramento. Não inclui honorários, anuidades nem folha.</p></>}
    <div className="budget-sections">
@@ -188,17 +223,20 @@ export default function BudgetProposal({org,canWrite,notify}){
    <h4>Investimento</h4>
    <table className="budget-table"><tbody>
     {costs.map(r=><tr key={r.id}><td>{r.label}{r.confirm?' (a confirmar)':''}</td><td>{money(r.amount)}</td></tr>)}
-    <tr className="budget-subtotal"><td>Subtotal de custas estimadas</td><td>{money(total.custas)}</td></tr>
+    <tr className="budget-subtotal"><td>Subtotal de custas estimadas</td><td>{moneyOrZero(total.custas)}</td></tr>
     <tr><td>Honorários MetOn — {SERVICE_TYPES[form.tipo].verb}</td><td>{money(form.honorarioServico)}</td></tr>
     {extras.filter(r=>r.label||Number(r.amount)>0).map(r=><tr key={r.id}><td>{r.label||'Custa honorária adicional'}</td><td>{money(r.amount)}</td></tr>)}
-    <tr className="budget-total"><td>Total inicial estimado</td><td>{money(total.totalInicial)}</td></tr>
+    <tr className="budget-total"><td>Total inicial estimado</td><td>{moneyOrZero(total.totalInicial)}</td></tr>
     {total.mensalidade>0&&<tr><td>Mensalidade contábil · primeiro mês (inicial + mensalidade)</td>
-      <td>{money(total.mensalidade)}/mês · {money(total.primeiroMes)}</td></tr>}
+      <td>{moneyOrZero(total.mensalidade)}/mês · {moneyOrZero(total.primeiroMes)}</td></tr>}
    </tbody></table>
-   <p className="budget-obs"><b>Forma de pagamento:</b> {terms.pagamento}</p>
+   <div className="budget-accountant"><h4>Contador responsável</h4>
+     <p><b>{accountant.nome}</b> · {accountant.crc}</p><p>{accountant.papel}</p></div>
+   <p className="budget-obs"><b>Forma de pagamento:</b> {form.formaPagamento?terms.pagamento:'a definir na aprovação da proposta; custas de órgãos pagas nas guias, nas datas de cada protocolo.'}</p>
    {form.observacoes&&<p className="budget-obs">{form.observacoes}</p>}
-   <div className="budget-sign"><span>{form.responsavelMeton||'MetOn Inteligência Contábil'}</span></div>
-   <p className="budget-disclaimer">Custas são estimativas; o valor final é o da guia do órgão na data do protocolo
+   <div className="budget-sign"><span>{accountant.completo?accountant.nome+' · '+accountant.crc:'MetOn Inteligência Contábil'}</span>
+     <small>MetOn Inteligência Contábil</small></div>
+   <p className="budget-disclaimer">Valores informados nesta proposta; custas de órgãos só fecham na guia, na data do protocolo
      {total.aConfirmar>0?' ('+total.aConfirmar+' item(ns) a confirmar)':''}. Tributos mensais da empresa não estão neste total.</p>
    <footer className="budget-print-foot">MetOn Inteligência Contábil · {form.contatoMeton||METON_CONTACT_LINE}</footer>
   </article>
