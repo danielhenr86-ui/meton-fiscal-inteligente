@@ -113,3 +113,147 @@ export function totals(form,costs,extras){
  return{custas,honorarios,mensalidade,totalInicial:custas+honorarios,primeiroMes:custas+honorarios+mensalidade,
   aConfirmar:costs.filter(r=>r.confirm).length};
 }
+
+// ---------- Melhorias: presets, Fator R, comparativo, condições, validações ----------
+export const num=v=>Math.max(0,Number(String(v??'').replace(/\./g,'').replace(',','.'))||0);
+const FATOR_R_SEGMENTS=['saude','servicos','educacao','beleza'];
+export function fatorRAplica(form){
+ if(form.incluirFatorR==='nao')return false;
+ if(form.incluirFatorR==='sim')return true;
+ return String(form.regime||'').toLowerCase().includes('simples')&&FATOR_R_SEGMENTS.includes(classifyCnae(form.cnaePrincipal).segment);
+}
+export function fatorR(form){
+ const faturamento=num(form.faturamentoEstimado);
+ const proLaboreInformado=num(form.proLabore);
+ const minimo=Math.round(faturamento*0.28*100)/100;
+ const percentual=faturamento>0?proLaboreInformado/faturamento:null;
+ return{aplica:fatorRAplica(form),faturamento,proLaboreInformado,proLaboreMinimo:minimo,percentual,
+  anexo:percentual===null?null:percentual>=0.28?'III':'V',
+  alerta:faturamento<=0?'Informe o faturamento estimado para calcular o pró-labore mínimo de 28%.'
+   :proLaboreInformado<=0?'Pró-labore não informado: para segurar o Anexo III, planeje pelo menos 28% do faturamento.'
+   :percentual>=0.28?'Pró-labore informado atinge 28% do faturamento: tendência ao Anexo III, se mantido na janela de 12 meses.'
+   :'Pró-labore abaixo de 28% do faturamento: risco de Anexo V, bem mais caro. Ajuste antes de fechar.'};
+}
+// Tabelas do Simples (2026) — mesmas faixas do comparador tributário do app.
+const BANDS=[180000,360000,720000,1800000,3600000,4800000];
+const SIMPLES={
+ I:[[.04,0],[.073,5940],[.095,13860],[.107,22500],[.143,87300],[.19,378000]],
+ III:[[.06,0],[.112,9360],[.135,17640],[.16,35640],[.21,125640],[.33,648000]],
+ V:[[.155,0],[.18,4500],[.195,9900],[.205,17100],[.23,62100],[.305,540000]],
+};
+export function simplesRate(annex,monthly){
+ const rbt12=monthly*12;if(rbt12<=0)return 0;
+ const idx=Math.max(0,BANDS.findIndex(b=>rbt12<=b));
+ const[nominal,deduction]=SIMPLES[annex][idx<0?5:idx];
+ return Math.max(0,(rbt12*nominal-deduction)/rbt12);
+}
+function irpfMonthly(base){
+ const table=[[2428.80,0,0],[2826.65,.075,182.16],[3751.05,.15,394.16],[4664.68,.225,675.49],[Infinity,.275,908.73]];
+ const[,rate,deduction]=table.find(([limit])=>base<=limit);
+ let tax=Math.max(0,base*rate-deduction);
+ // Lei 15.270/2025: redução até zerar o IR de rendimentos até R$ 5.000/mês,
+ // decrescente até R$ 7.350. Aproximação linear declarada na proposta.
+ if(base<=5000)tax=0;
+ else if(base<7350)tax=tax*(base-5000)/2350;
+ return tax;
+}
+export function regimeComparison(form){
+ const base=num(form.faturamentoEstimado);
+ if(base<=0)return{rows:[],premissas:[]};
+ const seg=classifyCnae(form.cnaePrincipal).segment;
+ const comercio=seg==='comercio'||seg==='industria';
+ const iss=num(form.aliquotaIss||2)/100;
+ const scenarios=[['Metade do estimado',base/2],['Faturamento estimado',base],['Dobro do estimado',base*2]];
+ const rows=scenarios.map(([label,monthly])=>{
+  const simplesIII=monthly*simplesRate(comercio?'I':'III',monthly);
+  const simplesV=comercio?null:monthly*simplesRate('V',monthly);
+  const irpjBase=monthly*(comercio?.08:.32),csllBase=monthly*(comercio?.12:.32);
+  const presumido=irpjBase*.15+Math.max(0,irpjBase-20000)*.10+csllBase*.09+monthly*.0365+(comercio?0:monthly*iss);
+  const inssAutonomo=Math.min(monthly*.20,8475.55*.20);
+  const autonomo=comercio?null:inssAutonomo+monthly*iss+monthly*.042+irpfMonthly(Math.max(0,monthly*.70-inssAutonomo));
+  return{label,monthly,simplesIII,simplesV,presumido,autonomo};
+ });
+ const premissas=[
+  'Simulação ilustrativa com faturamento estável; RBT12 = faturamento mensal × 12, tabelas do Simples de 2026.',
+  comercio?'Lucro Presumido: presunções IRPJ 8% / CSLL 12%, PIS/Cofins 3,65%; ICMS não incluído (depende de produto/estado).'
+   :'Lucro Presumido: presunções IRPJ/CSLL 32%, PIS/Cofins 3,65% e ISS estimado de '+(form.aliquotaIss||2)+'% (confirmar no município).',
+  ...(comercio?[]:['Autônomo/CNPJ técnico: INSS 20% até o teto, ISS estimado, CBS/IBS 4,20% (redução de 60% p/ saúde) e IRPF com livro-caixa de 30% e redução da Lei 15.270/2025 aproximada.']),
+  'Não inclui honorários contábeis, anuidades, folha de funcionários nem créditos tributários. Conferir no estudo de enquadramento antes de decidir.',
+ ];
+ return{rows,premissas,comercio};
+}
+export function commercialTerms(form){
+ const tipo=form.tipo;
+ const incluido=tipo==='abertura'?[
+   'Viabilidade, contrato/ato constitutivo e registro na Junta Comercial',
+   'CNPJ, opção de regime e cadastros municipal/estadual aplicáveis',
+   'Licenças e conselho de classe previstos nesta proposta',
+   'Orientação de certificado digital, conta PJ e emissão de notas',
+   'Início da rotina contábil e das obrigações acessórias descritas',
+ ]:tipo==='alteracao'?[
+   'Análise de impacto da alteração e alteração contratual registrada',
+   'Atualização de CNPJ, cadastros e licenças afetadas',
+   'Reparametrização fiscal e de notas após o deferimento',
+ ]:[
+   'Levantamento de pendências antes da baixa',
+   'Distrato, baixa na Junta, CNPJ e cadastros',
+   'Encerramento de licenças/conselho e obrigações finais',
+   'Orientação de guarda de documentos pelo prazo legal',
+ ];
+ const naoIncluido=[
+   'Custas de órgãos acima do estimado, multas e débitos anteriores à contratação',
+   'Certificado digital, aluguel, reformas e adequações físicas do local',
+   'Serviços jurídicos, trabalhistas contenciosos e regularização de períodos passados, salvo item expresso',
+   'Tributos mensais da empresa (DAS/guias), salvo a mensalidade contábil informada',
+ ];
+ const documentos=tipo==='baixa'?[
+   'Contrato social e alterações, cartão CNPJ e inscrições municipal/estadual',
+   'Certidões e pendências conhecidas (fiscal, trabalhista, conselho)',
+   'Documento e CPF dos sócios, certificado digital vigente',
+ ]:[
+   'Documento de identidade e CPF dos sócios, comprovante de endereço',
+   'Endereço completo do estabelecimento e IPTU/contrato de locação, se houver',
+   'Nome fantasia pretendido e atividades exercidas de fato',
+   ...(classifyCnae(form.cnaePrincipal).segment==='saude'?['Carteira/registro no conselho de classe e dados do responsável técnico']:[]),
+   'Conta gov.br prata ou ouro dos sócios para assinaturas digitais',
+ ];
+ const proximosPassos=[
+   'Aprovação desta proposta dentro da validade',
+   'Envio dos documentos listados e conferência pela MetOn',
+   'Pagamento conforme a forma escolhida e protocolo do serviço',
+   'Acompanhamento dos deferimentos e entrega dos cadastros liberados',
+ ];
+ const parcelas=Math.max(1,Math.round(num(form.parcelas)||1));
+ const entrada=num(form.entradaPercentual);
+ let pagamento='Honorários à vista na aprovação da proposta; custas de órgãos pagas nas guias, nas datas de cada protocolo.';
+ if(form.formaPagamento==='parcelado')pagamento='Honorários em '+parcelas+' parcela(s) mensais, primeira na aprovação; custas de órgãos pagas nas guias, nas datas de cada protocolo.';
+ if(form.formaPagamento==='entrada')pagamento='Honorários com entrada de '+entrada+'% na aprovação e saldo em '+parcelas+' parcela(s) mensais; custas de órgãos pagas nas guias, nas datas de cada protocolo.';
+ return{incluido,naoIncluido,documentos,proximosPassos,pagamento};
+}
+export function validateBudget(form,costs){
+ const warnings=[];
+ if(!String(form.cliente||'').trim())warnings.push('Cliente/prospect não informado: a proposta sai sem destinatário.');
+ if(!onlyDigits(form.cnaePrincipal))warnings.push('CNAE principal não informado: obrigatoriedades e conselho ficam genéricos.');
+ if(!String(form.municipio||'').trim()||!String(form.uf||'').trim())warnings.push('Município/UF não informados: custas municipais e de Junta ficam sem referência.');
+ if(num(form.honorarioServico)<=0)warnings.push('Honorários MetOn zerados: confira se é cortesia ou falta preencher.');
+ const semValor=costs.filter(r=>r.confirm&&num(r.amount)<=0);
+ if(semValor.length)warnings.push(semValor.length+' custa(s) “a confirmar” sem valor ('+semValor.map(r=>r.label.split(' — ')[0]).join(', ')+'): total inicial pode ficar abaixo do real.');
+ if(fatorRAplica(form)&&num(form.faturamentoEstimado)<=0)warnings.push('Atividade sujeita ao Fator R sem faturamento estimado: pró-labore mínimo não calculado.');
+ if(String(form.regime||'').toLowerCase().includes('mei')&&classifyCnae(form.cnaePrincipal).segment==='saude')
+  warnings.push('Regime MEI com atividade de saúde: profissões regulamentadas em geral não cabem no MEI — conferir.');
+ return warnings;
+}
+export const PRESETS=[
+ {id:'slu-servicos',label:'Abertura SLU — serviços',form:{tipo:'abertura',natureza:'SLU — Sociedade Limitada Unipessoal',porte:'ME — Microempresa',regime:'Simples Nacional',socios:'1',funcionarios:'nao',incluirFatorR:'auto',incluirComparativo:'sim',formaPagamento:'avista'}},
+ {id:'saude-odontologia',label:'Abertura saúde / odontologia',form:{tipo:'abertura',natureza:'SLU — Sociedade Limitada Unipessoal',porte:'ME — Microempresa',regime:'Simples Nacional',cnaePrincipal:'8630-5/04',cnaeDescricao:'Atividade odontológica',socios:'1',funcionarios:'nao',conselho:'CRO-GO',incluirFatorR:'sim',incluirComparativo:'sim',formaPagamento:'avista'}},
+ {id:'comercio',label:'Abertura comércio',form:{tipo:'abertura',natureza:'LTDA — Sociedade Limitada',porte:'ME — Microempresa',regime:'Simples Nacional',cnaePrincipal:'4712-1/00',cnaeDescricao:'Comércio varejista',socios:'2',funcionarios:'sim',incluirFatorR:'nao',incluirComparativo:'sim',formaPagamento:'entrada',entradaPercentual:'50',parcelas:'2'}},
+ {id:'alteracao-simples',label:'Alteração contratual simples',form:{tipo:'alteracao',regime:'Simples Nacional',incluirFatorR:'auto',incluirComparativo:'nao',formaPagamento:'avista'}},
+ {id:'baixa',label:'Baixa de empresa',form:{tipo:'baixa',regime:'Simples Nacional',incluirFatorR:'nao',incluirComparativo:'nao',formaPagamento:'avista'}},
+];
+export function upsertDraft(list,draft){
+ const rest=(list||[]).filter(d=>d.id!==draft.id);
+ return[draft,...rest].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0,30);
+}
+export function duplicateDraft(draft,newId,now){
+ return{...JSON.parse(JSON.stringify(draft)),id:newId,name:(draft.name||'Orçamento')+' (cópia)',updatedAt:now};
+}

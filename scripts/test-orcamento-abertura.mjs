@@ -39,3 +39,46 @@ ok('CNAE desconhecido não inventa conselho',()=>{
  const c=buildContent({tipo:'abertura',cnaePrincipal:'9999-9/99',regime:'A definir',funcionarios:'nao'});
  assert.ok(c.obrigatoriedades.some(i=>i.includes('confirmar')));});
 console.log(n+'/'+n+' testes orçamento abertura/alteração/baixa passaram.');
+
+// ---------- Melhorias v2 ----------
+const {PRESETS,commercialTerms,duplicateDraft,fatorR,regimeComparison,simplesRate,upsertDraft,validateBudget}=await import('../src/budgetProposal.js');
+const camila2={...camila,faturamentoEstimado:20000,proLabore:5600,incluirFatorR:'auto',incluirComparativo:'sim',aliquotaIss:2,formaPagamento:'avista'};
+ok('preset saúde/odontologia preenche CNAE e CRO',()=>{
+ const p=PRESETS.find(x=>x.id==='saude-odontologia');
+ assert.equal(p.form.cnaePrincipal,'8630-5/04');assert.equal(p.form.conselho,'CRO-GO');
+ assert.ok(PRESETS.length>=5);});
+ok('Fator R Camila: 28% de 20 mil = 5.600, Anexo III',()=>{
+ const fr=fatorR(camila2);
+ assert.equal(fr.aplica,true);assert.equal(fr.proLaboreMinimo,5600);
+ assert.equal(fr.percentual,0.28);assert.equal(fr.anexo,'III');});
+ok('Fator R abaixo de 28% alerta Anexo V',()=>{
+ const fr=fatorR({...camila2,proLabore:2000});
+ assert.equal(fr.anexo,'V');assert.ok(fr.alerta.includes('Anexo V'));});
+ok('comparativo: Simples III vence autônomo a 20 mil, premissas declaradas',()=>{
+ const c=regimeComparison(camila2);
+ assert.equal(c.rows.length,3);
+ const mid=c.rows[1];
+ assert.ok(mid.simplesIII<mid.autonomo);
+ assert.ok(mid.simplesV>mid.simplesIII);
+ assert.ok(c.premissas.some(p=>p.includes('ilustrativa')));});
+ok('alíquota Simples III a 20 mil/mês ≈ 7,3%',()=>{
+ assert.ok(Math.abs(simplesRate('III',20000)-0.073)<0.001);});
+ok('comércio com funcionários: comparativo Anexo I, sem autônomo',()=>{
+ const c=regimeComparison({cnaePrincipal:'4712-1/00',faturamentoEstimado:50000,funcionarios:'sim'});
+ assert.equal(c.comercio,true);assert.equal(c.rows[1].autonomo,null);
+ assert.ok(c.premissas.some(p=>p.includes('ICMS')));});
+ok('condições: incluído/não incluído/documentos/pagamento parcelado',()=>{
+ const t=commercialTerms({...camila2,formaPagamento:'entrada',entradaPercentual:50,parcelas:2});
+ assert.ok(t.incluido.length>=4&&t.naoIncluido.length>=3&&t.documentos.length>=4);
+ assert.ok(t.pagamento.includes('50%'));});
+ok('validações avisam sem bloquear: honorário zerado e custa sem valor',()=>{
+ const w=validateBudget({tipo:'abertura',cliente:'',cnaePrincipal:'',municipio:'',uf:'',honorarioServico:0,regime:'Simples Nacional'},
+   [{id:'sanitaria',label:'Licença sanitária',amount:0,confirm:true}]);
+ assert.ok(w.length>=4);assert.ok(w.some(x=>x.includes('Honorários')));});
+ok('rascunhos: upsert ordena, duplicar gera cópia nomeada',()=>{
+ const d={id:'1',name:'Camila',updatedAt:'2026-12-29T10:00:00Z',form:{cliente:'Camila'}};
+ const list=upsertDraft([d],{id:'2',name:'Loja',updatedAt:'2026-12-29T11:00:00Z',form:{}});
+ assert.equal(list[0].id,'2');
+ const copy=duplicateDraft(d,'3','2026-12-29T12:00:00Z');
+ assert.equal(copy.name,'Camila (cópia)');assert.equal(copy.form.cliente,'Camila');});
+console.log('total com melhorias v2: '+n+' testes passaram.');

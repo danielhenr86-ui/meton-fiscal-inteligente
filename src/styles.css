@@ -1209,3 +1209,30 @@ html[data-theme=dark] .dq-filters select,html[data-theme=dark] .dq-filters input
   body.printing-budget .budget-print{border:0;box-shadow:none;padding:0;animation:none!important}
   .budget-sections section,.budget-table tr{break-inside:avoid}
 }
+
+/* Orçamento v2: presets, avisos, Fator R, rascunhos, condições */
+.budget-presets{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+.budget-presets>span{font-size:12px;font-weight:750;color:var(--ds-muted)}
+.budget-warnings{background:var(--ds-warning-bg);border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);
+  padding:12px 14px;margin:0 0 16px;color:var(--ds-ink)}
+.budget-warnings b{display:flex;gap:8px;align-items:center;font-size:13px}
+.budget-warnings ul{margin:8px 0 0;padding-left:18px;line-height:1.6;font-size:12px}
+.budget-fatorr{border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);padding:12px 14px;
+  background:var(--ds-success-bg);color:var(--ds-ink);font-size:13px;line-height:1.6}
+.budget-fatorr.risk{background:var(--ds-warning-bg)}
+.budget-draft-save{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
+.budget-drafts{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.budget-drafts li{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;
+  background:var(--ds-surface-2);border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);padding:10px 14px}
+.budget-drafts small{display:block;color:var(--ds-muted)}
+.budget-compare th,.budget-compare td{text-align:right;font-variant-numeric:tabular-nums}
+.budget-compare th:first-child,.budget-compare td:first-child{text-align:left}
+.budget-sign{margin-top:26px;border-top:1px solid var(--ds-border);padding-top:12px;display:grid;gap:2px;color:var(--ds-ink)}
+.budget-sign small{color:var(--ds-muted)}
+@media(max-width:700px){.budget-draft-save{grid-template-columns:1fr}.budget-presets button{flex:1 1 100%}}
+@media print{
+  body.printing-budget .budget-print{font-size:12px}
+  body.printing-budget .budget-sections ul{font-size:11.5px;line-height:1.5}
+  body.printing-budget .budget-table td{padding:7px 10px}
+  .budget-sign,.budget-fatorr{break-inside:avoid}
+}
