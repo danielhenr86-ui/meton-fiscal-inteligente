@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {advanceFrom,advanceIntoTabContent} from './guidedFlow.js';
+import BrandMark from './BrandMark';
 import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen,RefreshCw,FilePlus2} from 'lucide-react';
 import {SERVICE_TYPES,METON_CONTACT_LINE,accountantText,applyCnaeLookup,benefitText,blankCosts,blankForm,buildContent,buildTimeline,commercialTerms,duplicateDraft,fatorR,formatCnae,lookupCnae,nextMotivationalPhrase,normalizeSecondaryList,referenceCosts,regimeComparison,secondaryLine,totals,upsertDraft,validateBudget} from './budgetProposal.js';
 const money=v=>Number(String(v??'').replace(',','.'))>0||v===0||v==='0'?Number(String(v).replace(',','.')).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'a informar';
@@ -214,9 +215,9 @@ export default function BudgetProposal({org,canWrite,notify}){
   </section>
 
   <article className="panel budget-print" aria-label="Prévia da proposta">
-   <header className="budget-print-head"><div><span className="eyebrow">METON INTELIGÊNCIA CONTÁBIL</span>
+   <header className="budget-print-head"><div className="budget-print-brand"><BrandMark className="brand-mark-print"/><div><span className="eyebrow">METON INTELIGÊNCIA CONTÁBIL</span>
      <h3>Proposta de {SERVICE_TYPES[form.tipo].label.toLowerCase()}</h3>
-     <p>Preparada para <b>{form.cliente||'cliente a informar'}</b>{form.documento?' · '+form.documento:''}</p></div>
+     <p>Preparada para <b>{form.cliente||'cliente a informar'}</b>{form.documento?' · '+form.documento:''}</p></div></div>
      <div className="budget-valid"><small>{budgetNumber} · {today}</small><b>Validade até {validUntil}</b>
      <small>{form.contatoMeton||METON_CONTACT_LINE}</small></div></header>
    <div className="budget-benefit"><h4>O que você ganha com este serviço</h4><p>{benefit}</p>

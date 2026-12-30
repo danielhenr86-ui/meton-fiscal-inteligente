@@ -40,4 +40,19 @@ assert.doesNotMatch(budget, /set\('observacoes',e\.target\.value\);advanceFrom/)
 assert.doesNotMatch(budget, /set\('beneficio',e\.target\.value\);advanceFrom/);
 ok('avanço automático só em opção definida, nunca em texto livre');
 
+// Marca: M em hexágono no menu/login/páginas públicas, favicon igual,
+// nome acessível no recolhido e animação desligável.
+const brand = readFileSync(new URL('../src/BrandMark.jsx', import.meta.url), 'utf8');
+const icon = readFileSync(new URL('../public/icon.svg', import.meta.url), 'utf8');
+assert.match(brand, /brand-mark-hex/);
+assert.match(brand, /aria-hidden="true"/);
+assert.match(app, /<BrandMark\/>/);
+assert.match(app, /aria-label="MetOn Fiscal Inteligente"/);
+assert.match(app, /showNavTip\(e,'MetOn Fiscal Inteligente'\)/);
+assert.doesNotMatch(app, /<span className="brand-mark">M<\/span>/);
+assert.match(icon, /M256 18 462 137v238L256 494 50 375V137Z/);
+assert.match(css, /\.brand-mark\{display:inline-grid/);
+assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*\.brand-mark\{animation:none!important/);
+ok('marca M em hexágono: menu/login/favicon, nome acessível, reduced-motion');
+
 console.log(`total UX menu/animações: ${n} testes passaram.`);

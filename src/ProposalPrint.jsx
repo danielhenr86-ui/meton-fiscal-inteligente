@@ -1,5 +1,6 @@
 import React from 'react';
 import './proposal-print-abnt.css';
+import BrandMark from './BrandMark';
 
 const money=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const asDate=value=>{if(!value)return new Date();if(/^\d{4}-\d{2}-\d{2}$/.test(String(value)))return new Date(String(value)+'T12:00:00');return new Date(value);};
@@ -15,7 +16,7 @@ export default function ProposalPrint({proposal,company,pricingTable,rows,priceI
  const items=rows.map((row,index)=>{const price=priceItems.find(item=>item.declaration_code===row.declaration_code);return {index:index+1,name:row.declaration_name||price?.declaration_name||row.declaration_code,competence:row.competence?row.competence.slice(5)+'/'+row.competence.slice(0,4):'Não informada',amount:Number(row.unit_price??price?.price_per_competence??0)};});
  const subtotal=Number(result.subtotal||0),urgencyFee=Number(result.urgency_fee||0),total=Number(result.honorarios_total??subtotal+urgencyFee);
  return <article className="proposal-print-sheet" aria-label="Proposta comercial para impressão ou salvamento em PDF">
-  <header className="proposal-print-header"><div className="proposal-print-brand"><span>MetOn</span><small>INTELIGÊNCIA CONTÁBIL</small></div><div className="proposal-print-kind"><strong>PROPOSTA COMERCIAL</strong><span>Serviços contábeis e regularização fiscal</span></div></header>
+  <header className="proposal-print-header"><div className="proposal-print-brand"><BrandMark className="brand-mark-print"/><span>MetOn</span><small>INTELIGÊNCIA CONTÁBIL</small></div><div className="proposal-print-kind"><strong>PROPOSTA COMERCIAL</strong><span>Serviços contábeis e regularização fiscal</span></div></header>
   <div className="proposal-print-title-row"><div><small>PROPOSTA Nº</small><b>{proposal.id.slice(0,8).toUpperCase()}</b></div><div><small>DATA DA PROPOSTA</small><b>{date(issued)}</b></div><div className="proposal-print-validity"><small>VALIDADE</small><b>10 dias corridos</b><span>Válida até {date(expires)}</span></div></div>
   <section className="proposal-print-section"><h2>01 · CONTRATANTE</h2><p className="proposal-print-company-name">{company.razao_social}</p><div className="proposal-print-company-grid"><p><b>CNPJ:</b> {cnpj(company.cnpj)}</p>{company.nome_fantasia&&<p><b>Nome fantasia:</b> {company.nome_fantasia}</p>}{(company.municipio||company.uf)&&<p><b>Localidade:</b> {[company.municipio,company.uf].filter(Boolean).join(' / ')}</p>}</div></section>
   <section className="proposal-print-section"><h2>02 · OBJETO DA PROPOSTA</h2><p>A MetOn Inteligência Contábil apresenta a seguinte composição de honorários para execução dos serviços e obrigações relacionados abaixo, conforme documentos e informações disponibilizados pelo contratante.</p></section>

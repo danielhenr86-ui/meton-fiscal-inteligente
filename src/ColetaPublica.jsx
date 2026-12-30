@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import BrandMark from './BrandMark';
 import {CheckCircle2,FileUp,LoaderCircle,ShieldCheck,TriangleAlert,UploadCloud} from 'lucide-react';
 
 // Bloco 5: página pública de coleta. O cliente abre /coleta/<token> sem
@@ -87,7 +88,7 @@ export default function ColetaPublica({token}){
 
  return <main className="coleta-shell">
   <section className="coleta-card coleta-enter">
-   <div className="brand coleta-brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div>
+   <div className="brand coleta-brand"><BrandMark/><span>METON <b>FISCAL</b></span></div>
    <span className="eyebrow">ENVIO DE DOCUMENTOS</span>
    <h1>{info.titulo||'Documentos solicitados'}</h1>
    <p className="coleta-empresa">{info.empresa}{info.competencia?' · competência '+fmtCompetencia(info.competencia):''}{info.prazo?' · enviar até '+fmtDate(info.prazo):''}</p>

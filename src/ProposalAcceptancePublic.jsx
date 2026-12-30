@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import BrandMark from './BrandMark';
 import { CheckCircle2, LoaderCircle, ShieldCheck, TriangleAlert } from 'lucide-react';
 
 // Bloco 7: página pública de aceite simples. O cliente abre /aceite/<token>
@@ -87,7 +88,7 @@ export default function ProposalAcceptancePublic({ token }) {
   const view = done || info;
   return <main className="coleta-shell">
     <section className="coleta-card coleta-enter aceite-card">
-      <div className="brand coleta-brand"><span className="brand-mark">M</span><span>METON <b>FISCAL</b></span></div>
+      <div className="brand coleta-brand"><BrandMark/><span>METON <b>FISCAL</b></span></div>
       <span className="eyebrow">PROPOSTA COMERCIAL {view.codigo}</span>
       <h1>{done ? 'Aceite registrado. Obrigado!' : 'Confira e registre o aceite'}</h1>
       <p className="coleta-empresa">{view.empresa}{view.cnpj ? ' · ' + view.cnpj : ''}</p>

@@ -1,4 +1,4 @@
-const CACHE_NAME='meton-shell-v3';
+const CACHE_NAME='meton-shell-v4';
 const OFFLINE_URL='/';
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE_NAME);
