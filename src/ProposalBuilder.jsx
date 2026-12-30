@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import ProposalPrint from './ProposalPrint';
 import ProposalCycle from './ProposalCycle';
+import BudgetProposal from './BudgetProposal';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {supabase} from './supabase';
@@ -134,6 +135,7 @@ async function extractPdf(file,priceItems){
 }
 
 export default function ProposalBuilder({org,role,session,data,canWrite,notify,showError,setPage,reload}){
+ const [mode,setMode]=useState('regularizacao');
  const [tables,setTables]=useState([]);
  const [selectedTable,setSelectedTable]=useState(null);
  const [priceItems,setPriceItems]=useState([]);
@@ -358,7 +360,13 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
 
  const companyName=id=>allCompanies.find(c=>c.id===id)?.razao_social||'Empresa não identificada';
  return <div className="proposal-builder">
-  <div className="section-head"><div><span className="eyebrow">MÓDULO 1 · SIMULADOR DE PROPOSTA</span><h2>Compor proposta</h2><p>Envie o PDF, revise os dados extraídos e monte os honorários por competência.</p></div><button className="secondary" onClick={load}><RefreshCw size={15}/> Atualizar</button></div>
+  <div className="section-head"><div><span className="eyebrow">MÓDULO 1 · SIMULADOR DE PROPOSTA</span><h2>Compor proposta</h2><p>{mode==='orcamento'?'Orçamento de abertura, alteração ou baixa com custas e conteúdo automáticos.':'Envie o PDF, revise os dados extraídos e monte os honorários por competência.'}</p></div>{mode==='regularizacao'&&<button className="secondary" onClick={load}><RefreshCw size={15}/> Atualizar</button>}</div>
+  <div className="segmented proposal-mode" role="tablist" aria-label="Tipo de proposta">
+   <button type="button" role="tab" aria-selected={mode==='regularizacao'} className={mode==='regularizacao'?'selected':''} onClick={()=>setMode('regularizacao')}>Regularização por competência</button>
+   <button type="button" role="tab" aria-selected={mode==='orcamento'} className={mode==='orcamento'?'selected':''} onClick={()=>setMode('orcamento')}>Orçamento de abertura / alteração / baixa</button>
+  </div>
+  {mode==='orcamento'&&<BudgetProposal org={org} canWrite={canWrite} notify={notify}/>}
+  {mode==='regularizacao'&&<>
   {!canWrite&&<div className="note"><LockKeyhole size={15}/> Seu perfil tem acesso somente à consulta. A composição de propostas exige perfil administrador ou analista.</div>}
   {!activeTable&&<div className="panel"><div className="empty"><AlertTriangle size={30}/><strong>Não existe tabela de preços vigente</strong><span>Configure e ative uma tabela antes de iniciar uma proposta.</span><button className="primary" onClick={()=>setPage('proposal-pricing')}>Abrir precificação</button></div></div>}
   {activeTable&&<section className="panel">
@@ -394,5 +402,6 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    notify={notify} showError={showError} setPage={setPage} reload={reload}
    currentProposal={current} onSelectProposal={selectHistory}
    signal={(current?.id||'')+':'+(current?.status||'')+':'+(current?.updated_at||'')+':'+proposals.length}/>
+ </>}
  </div>;
 }

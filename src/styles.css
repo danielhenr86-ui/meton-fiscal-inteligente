@@ -1169,3 +1169,43 @@ html[data-theme=dark] .dq-filters select,html[data-theme=dark] .dq-filters input
   button.dq-item:hover,.task-cal-cell:hover,button.metric-button:hover{transform:none!important}
 }
 @media print{.dq-nav,.dq-filters,.frozen-banner{display:none!important}}
+
+/* Orçamento de abertura / alteração / baixa (Compor proposta) */
+.proposal-mode{margin:0 0 18px;flex-wrap:wrap}
+.budget-proposal{display:grid;gap:18px;animation:dq-enter .26s ease-out}
+.budget-type{margin:6px 0 16px;flex-wrap:wrap}
+.budget-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.budget-subtitle{margin-top:24px}
+.budget-cost-list{display:grid;gap:10px}
+.budget-cost{display:grid;grid-template-columns:1fr 180px auto;gap:12px;align-items:end;
+  background:var(--ds-surface-2);border:1px solid var(--ds-border);border-radius:var(--ds-radius-sm);padding:12px 14px;
+  transition:border-color .16s ease,box-shadow .16s ease}
+.budget-cost:hover{border-color:var(--ds-border-strong);box-shadow:var(--ds-shadow)}
+.budget-cost b{color:var(--ds-ink);font-size:13px}
+.budget-cost small{display:block;color:var(--ds-muted);margin-top:3px;line-height:1.45}
+.budget-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:20px}
+.budget-print-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  border-bottom:2px solid var(--ds-primary);padding-bottom:14px;margin-bottom:14px}
+.budget-print-head h3{margin:6px 0}
+.budget-valid{text-align:right}.budget-valid small{display:block;color:var(--ds-muted)}
+.budget-structure{background:var(--ds-accent-soft);border:1px solid var(--ds-border);
+  border-radius:var(--ds-radius-sm);padding:12px 14px;color:var(--ds-ink)}
+.budget-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 26px}
+.budget-sections h4,.budget-print>h4{color:var(--ds-primary);margin:16px 0 8px}
+.budget-sections ul{margin:0;padding-left:18px;color:var(--ds-ink-2);line-height:1.6;font-size:13px}
+.budget-table{min-width:0}.budget-table td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.budget-table td small{display:block;color:var(--ds-muted)}
+.budget-subtotal td{font-weight:800;background:var(--ds-surface-2)}
+.budget-total td{font-weight:900;font-size:15px;background:var(--ds-accent-soft);color:var(--ds-ink)}
+.budget-obs{white-space:pre-line;margin-top:14px}
+.budget-disclaimer{font-size:11px;color:var(--ds-muted);line-height:1.6;margin-top:14px}
+@media(max-width:1000px){.budget-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.budget-grid,.budget-sections{grid-template-columns:1fr}
+  .budget-cost{grid-template-columns:1fr}.budget-actions button{width:100%}}
+@media(prefers-reduced-motion:reduce){.budget-proposal{animation:none!important}.budget-cost{transition:none!important}}
+@media print{
+  body.printing-budget .budget-form-panel,body.printing-budget .proposal-mode,
+  body.printing-budget .section-head{display:none!important}
+  body.printing-budget .budget-print{border:0;box-shadow:none;padding:0;animation:none!important}
+  .budget-sections section,.budget-table tr{break-inside:avoid}
+}
