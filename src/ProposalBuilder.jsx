@@ -137,6 +137,8 @@ async function extractPdf(file,priceItems){
 
 export default function ProposalBuilder({org,role,session,data,canWrite,notify,showError,setPage,reload}){
  const [mode,setMode]=useState('regularizacao');
+ const [budgetProposal,setBudgetProposal]=useState(null);
+ const [cycleSignal,setCycleSignal]=useState(0);
  const [tables,setTables]=useState([]);
  const [selectedTable,setSelectedTable]=useState(null);
  const [priceItems,setPriceItems]=useState([]);
@@ -329,6 +331,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
  }
 
  function selectHistory(proposal){
+  if(proposal?.kind==='orcamento'){setBudgetProposal(proposal);setMode('orcamento');return;}
   setCurrent(proposal);setResult(null);setSaved(false);setRows([]);setExtractionStale(false);setDuplicateWarning(false);setUrgency(Boolean(proposal.urgency_applied));
   setExtraction(null);setDocumentMeta(null);
   (async()=>{
@@ -366,7 +369,7 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    <button type="button" role="tab" aria-selected={mode==='regularizacao'} className={mode==='regularizacao'?'selected':''} onClick={e=>{setMode('regularizacao');advanceIntoTabContent(e.currentTarget);}}>Regularização por competência</button>
    <button type="button" role="tab" aria-selected={mode==='orcamento'} className={mode==='orcamento'?'selected':''} onClick={e=>{setMode('orcamento');advanceIntoTabContent(e.currentTarget);}}>Orçamento de abertura / alteração / baixa</button>
   </div>
-  {mode==='orcamento'&&<BudgetProposal org={org} canWrite={canWrite} notify={notify}/>}
+  {mode==='orcamento'&&<BudgetProposal org={org} canWrite={canWrite} notify={notify} showError={showError} companies={allCompanies} initialProposal={budgetProposal} onSaved={p=>{setBudgetProposal(p);setCycleSignal(v=>v+1);reload?.();}}/>}
   {mode==='regularizacao'&&<>
   {!canWrite&&<div className="note"><LockKeyhole size={15}/> Seu perfil tem acesso somente à consulta. A composição de propostas exige perfil administrador ou analista.</div>}
   {!activeTable&&<div className="panel"><div className="empty"><AlertTriangle size={30}/><strong>Não existe tabela de preços vigente</strong><span>Configure e ative uma tabela antes de iniciar uma proposta.</span><button className="primary" onClick={()=>setPage('proposal-pricing')}>Abrir precificação</button></div></div>}
@@ -399,10 +402,10 @@ export default function ProposalBuilder({org,role,session,data,canWrite,notify,s
    <p className="proposal-pricing-disclaimer">Valores sujeitos à conferência do contador responsável. A leitura automática não substitui a análise do documento original.</p>
    {saved&&result&&!extractionStale&&<ProposalPrint proposal={current} company={allCompanies.find(c=>c.id===current.company_id)} pricingTable={selectedTable} rows={rows} priceItems={priceItems} result={result} urgency={urgency}/>}
   </section>}
+ </>}
   <ProposalCycle org={org} data={data} session={session} canWrite={canWrite}
    notify={notify} showError={showError} setPage={setPage} reload={reload}
-   currentProposal={current} onSelectProposal={selectHistory}
-   signal={(current?.id||'')+':'+(current?.status||'')+':'+(current?.updated_at||'')+':'+proposals.length}/>
- </>}
+   currentProposal={mode==='orcamento'?budgetProposal:current} onSelectProposal={selectHistory}
+   signal={(current?.id||'')+':'+(current?.status||'')+':'+(current?.updated_at||'')+':'+proposals.length+':'+cycleSignal}/>
  </div>;
 }

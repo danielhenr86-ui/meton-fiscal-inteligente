@@ -53,7 +53,14 @@ interface LinkRow {
 interface ProposalRow {
   id: string;
   org_id: string;
-  company_id: string;
+  company_id: string | null;
+  kind?: string;
+  budget_type?: string | null;
+  budget_payload?: Record<string, unknown> | null;
+  prospect_name?: string | null;
+  prospect_document?: string | null;
+  budget_total_inicial?: number | null;
+  budget_mensalidade?: number | null;
   status: string;
   subtotal: number;
   urgency_fee: number;
@@ -121,7 +128,7 @@ async function resolver(
   const { data: proposal, error: proposalError } = await admin
     .from("proposals")
     .select(
-      "id,org_id,company_id,status,subtotal,urgency_fee,honorarios_total,issued_at,expires_on",
+      "id,org_id,company_id,kind,budget_type,budget_payload,prospect_name,prospect_document,budget_total_inicial,budget_mensalidade,status,subtotal,urgency_fee,honorarios_total,issued_at,expires_on",
     )
     .eq("id", link.proposal_id)
     .eq("org_id", link.org_id)
@@ -149,7 +156,52 @@ async function resolver(
   return { link: link as LinkRow, proposal: proposal as ProposalRow };
 }
 
+const BUDGET_LABEL: Record<string, string> = {
+  abertura: "Abertura de empresa",
+  alteracao: "Alteração cadastral / contratual",
+  baixa: "Baixa de empresa",
+};
+
 async function resumoPublico(admin: Admin, proposal: ProposalRow) {
+  if (proposal.kind === "orcamento") {
+    const payload = (proposal.budget_payload ?? {}) as {
+      costs?: Array<{ label?: string; amount?: unknown }>;
+      extras?: Array<{ label?: string; amount?: unknown }>;
+      totals?: { custas?: number };
+    };
+    const num = (v: unknown) =>
+      Math.max(0, Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0);
+    const custas = Number(payload.totals?.custas ?? 0);
+    const itens = [
+      {
+        declaracao: "Honorários MetOn — " +
+          (BUDGET_LABEL[proposal.budget_type ?? ""] ?? "serviço contábil"),
+        competencia: null,
+        valor: Number(proposal.honorarios_total || 0),
+      },
+      ...(custas > 0
+        ? [{ declaracao: "Custas estimadas de órgãos (fecham na guia)", competencia: null, valor: custas }]
+        : []),
+      ...(Number(proposal.budget_mensalidade || 0) > 0
+        ? [{ declaracao: "Mensalidade contábil", competencia: null, valor: Number(proposal.budget_mensalidade) }]
+        : []),
+    ];
+    return {
+      codigo: proposal.id.slice(0, 8).toUpperCase(),
+      empresa: proposal.prospect_name ?? "Cliente",
+      cnpj: proposal.prospect_document ?? null,
+      tipo_orcamento: BUDGET_LABEL[proposal.budget_type ?? ""] ?? null,
+      subtotal: Number(proposal.subtotal || 0),
+      taxa_urgencia: 0,
+      honorarios_total: Number(proposal.honorarios_total || 0),
+      custas_estimadas: custas,
+      total_inicial: Number(proposal.budget_total_inicial ?? proposal.honorarios_total ?? 0),
+      mensalidade: Number(proposal.budget_mensalidade || 0),
+      emitida_em: proposal.issued_at,
+      valida_ate: proposal.expires_on,
+      itens,
+    };
+  }
   const [{ data: company }, { data: items }] = await Promise.all([
     admin
       .from("companies")

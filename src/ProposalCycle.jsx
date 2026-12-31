@@ -3,8 +3,9 @@ import { supabase } from './supabase';
 import { acceptanceLink, hashToken, logCommunication, newLinkToken, sendToClient } from './communication';
 import {
   PROPOSAL_STATUS, PROPOSAL_TRANSITIONS, acceptanceMessage, canTransition,
-  conversionPlan, followUpMessage, followUpPlan, funnelCounts,
-  normalizeSearch, proposalCode, todayInSaoPaulo, transitionLabel,
+  conversionPlan, exportMessage, followUpMessage, followUpPlan, funnelCounts, isBudgetProposal,
+  normalizeSearch, proposalCode, proposalDisplayName, proposalKindLabel,
+  todayInSaoPaulo, transitionLabel,
 } from './proposalCycle';
 import {
   AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, Copy, Link2,
@@ -47,6 +48,8 @@ export default function ProposalCycle({
   const [periodicidade, setPeriodicidade] = useState('avulso');
   const [diaVencimento, setDiaVencimento] = useState(10);
   const [conversionResult, setConversionResult] = useState(null);
+  const [convertCompanyId, setConvertCompanyId] = useState('');
+  const [exportText, setExportText] = useState('');
   const [rpcUnavailable, setRpcUnavailable] = useState(false);
   const loadSeq = useRef(0);
 
@@ -58,6 +61,10 @@ export default function ProposalCycle({
   const companies = data.companies || [];
   const companyName = useCallback(
     (id) => companies.find((c) => c.id === id)?.razao_social || 'Empresa não identificada',
+    [companies],
+  );
+  const displayName = useCallback(
+    (proposal) => proposalDisplayName(proposal, companies),
     [companies],
   );
 
@@ -90,7 +97,7 @@ export default function ProposalCycle({
   }, [proposals, selectedId, currentProposal]);
 
   useEffect(() => {
-    setReason(''); setAcceptedBy(''); setFreshLink(null); setConversionResult(null);
+    setReason(''); setAcceptedBy(''); setFreshLink(null); setConversionResult(null); setConvertCompanyId('');
     setContactId('');
     if (!selected?.id || !org) { setItems([]); return; }
     let live = true;
@@ -105,6 +112,13 @@ export default function ProposalCycle({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, org]);
 
+  useEffect(() => {
+    if (selected) setExportText(exportMessage({
+      proposal: selected, companyName: displayName(selected),
+      contactName: contact?.nome || selected.prospect_name,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, selected?.status]);
   const funnel = useMemo(() => funnelCounts(proposals), [proposals]);
   const funnelMax = Math.max(1, ...Object.values(funnel.counts));
   const followUps = useMemo(() => proposals
@@ -118,10 +132,10 @@ export default function ProposalCycle({
       if (statusFilter !== 'todas' && p.status !== statusFilter) return false;
       if (!term) return true;
       return normalizeSearch(
-        companyName(p.company_id) + ' ' + proposalCode(p) + ' ' + (PROPOSAL_STATUS[p.status] || p.status),
+        displayName(p) + ' ' + proposalKindLabel(p) + ' ' + proposalCode(p) + ' ' + (PROPOSAL_STATUS[p.status] || p.status),
       ).includes(term);
     });
-  }, [proposals, search, statusFilter, companyName]);
+  }, [proposals, search, statusFilter, displayName]);
 
   const contacts = useMemo(() => (data.contacts || [])
     .filter((c) => c.company_id === selected?.company_id && c.ativo !== false)
@@ -168,14 +182,15 @@ export default function ProposalCycle({
   }, [data.proposal_events, data.communication_log, selected?.id]);
 
   const plan = selected ? followUpPlan(selected, today) : null;
+  const conversionCompany = companies.find((c) => c.id === (selected?.company_id || convertCompanyId)) || null;
   const conversion = useMemo(() => (selected ? conversionPlan({
     proposal: selected,
-    company: companies.find((c) => c.id === selected.company_id),
+    company: conversionCompany,
     items,
     existingServices: data.client_services || [],
     existingOnboarding: data.onboarding_items || [],
     periodicidade, diaVencimento, todayISO: today,
-  }) : null), [selected, companies, items, data.client_services, data.onboarding_items, periodicidade, diaVencimento, today]);
+  }) : null), [selected, conversionCompany, items, data.client_services, data.onboarding_items, periodicidade, diaVencimento, today]);
 
   async function guard(fn) {
     if (busy) return;
@@ -252,11 +267,16 @@ export default function ProposalCycle({
   }
 
   async function sendMessage(canal, mensagem, assunto, contexto) {
-    if (!selected || !contact) {
-      showError('Cadastre um contato ativo para a empresa em Coleta de documentos > Contatos antes de enviar.');
+    const prospectDestino = isBudgetProposal(selected) ? (selected.prospect_contact || '') : '';
+    if (!selected || (!contact && !prospectDestino)) {
+      showError(isBudgetProposal(selected)
+        ? 'Informe o contato (WhatsApp/e-mail) no orçamento ou cadastre um contato da empresa vinculada antes de enviar.'
+        : 'Cadastre um contato ativo para a empresa em Coleta de documentos > Contatos antes de enviar.');
       return;
     }
-    const destino = canal === 'whatsapp' ? contact.telefone : contact.email;
+    const destino = contact
+      ? (canal === 'whatsapp' ? contact.telefone : contact.email)
+      : prospectDestino;
     if (!destino) {
       showError(canal === 'whatsapp'
         ? 'O contato selecionado não tem WhatsApp cadastrado.'
@@ -265,7 +285,7 @@ export default function ProposalCycle({
     }
     await guard(async () => {
       const aviso = await sendToClient({
-        org, companyId: selected.company_id, contactId: contact.id,
+        org, companyId: selected.company_id, contactId: contact?.id || null,
         canal, destino, assunto, mensagem, contexto, referenciaId: selected.id,
       });
       notify(aviso || 'Mensagem aberta no aplicativo e registrada no log de envios. Confira e envie por lá; o sistema não envia sozinho.');
@@ -278,7 +298,7 @@ export default function ProposalCycle({
     await guard(async () => {
       const logError = await logCommunication({
         org, companyId: selected.company_id, contactId: contact?.id || null,
-        canal: 'manual', destino: contact?.nome || null,
+        canal: 'manual', destino: contact?.nome || selected.prospect_name || null,
         assunto: 'Follow-up da proposta ' + proposalCode(selected),
         mensagem: reason.trim() || 'Contato registrado manualmente pela equipe.',
         contexto: 'proposta_followup', referenciaId: selected.id,
@@ -294,7 +314,7 @@ export default function ProposalCycle({
     if (!selected || actionsDisabled) return;
     if (conversion?.problems.length) { showError(conversion.problems[0]); return; }
     if (!window.confirm(
-      'Converter a proposta ' + proposalCode(selected) + '? A empresa ' + companyName(selected.company_id)
+      'Converter a proposta ' + proposalCode(selected) + '? A empresa ' + (conversionCompany?.razao_social || displayName(selected))
       + ' é reutilizada (sem duplicar), serão criados ' + conversion.servicesToCreate + ' serviço(s) e '
       + conversion.onboardingToCreate + ' item(ns) de entrada. Nenhuma cobrança é gerada agora.')) return;
     await guard(async () => {
@@ -302,6 +322,7 @@ export default function ProposalCycle({
         _proposal_id: selected.id,
         _periodicidade: periodicidade,
         _dia_vencimento: diaVencimento,
+        _company_id: conversionCompany?.id || null,
       });
       if (error) throw error;
       setConversionResult(result);
@@ -327,10 +348,10 @@ export default function ProposalCycle({
   }
 
   const followMessage = selected && plan
-    ? followUpMessage({ proposal: selected, companyName: companyName(selected.company_id), contactName: contact?.nome, stage: plan.stage })
+    ? followUpMessage({ proposal: selected, companyName: displayName(selected), contactName: contact?.nome || selected.prospect_name, stage: plan.stage })
     : '';
   const acceptMessage = selected && freshLink
-    ? acceptanceMessage({ proposal: selected, companyName: companyName(selected.company_id), contactName: contact?.nome, link: freshLink.url })
+    ? acceptanceMessage({ proposal: selected, companyName: displayName(selected), contactName: contact?.nome || selected.prospect_name, link: freshLink.url })
     : '';
 
   return <section className="panel proposal-cycle" aria-label="Ciclo comercial das propostas">
@@ -380,7 +401,7 @@ export default function ProposalCycle({
           onClick={() => setSelectedId(proposal.id)}
         >
           <span className="followup-stage">{p.label}</span>
-          <b>{companyName(proposal.company_id)}</b>
+          <b>{displayName(proposal)}</b>
           <small>
             {proposalCode(proposal)} · {money(proposal.honorarios_total)} · válida até {fmtDate(p.expiresOn)}
             {p.daysToExpire !== null ? (p.daysToExpire < 0 ? ' · venceu há ' + Math.abs(p.daysToExpire) + ' dia(s)' : ' · faltam ' + p.daysToExpire + ' dia(s)') : ''}
@@ -407,9 +428,9 @@ export default function ProposalCycle({
     </div>
 
     {visible.length ? <div className="table-scroll"><table>
-      <thead><tr><th>Empresa</th><th>Código</th><th>Criada</th><th>Validade</th><th>Status</th><th>Honorários</th><th></th></tr></thead>
+      <thead><tr><th>Empresa / cliente</th><th>Código</th><th>Criada</th><th>Validade</th><th>Status</th><th>Honorários</th><th></th></tr></thead>
       <tbody>{visible.map((p) => <tr key={p.id} className={selected?.id === p.id ? 'row-selected' : ''}>
-        <td>{companyName(p.company_id)}{p.converted_at ? <small>Convertida em {fmtDate(p.converted_at)}</small> : null}</td>
+        <td>{displayName(p)}<small>{proposalKindLabel(p)}</small>{p.converted_at ? <small>Convertida em {fmtDate(p.converted_at)}</small> : null}</td>
         <td>{proposalCode(p)}</td>
         <td>{fmtDate(p.created_at)}</td>
         <td>{fmtDate(p.expires_on)}</td>
@@ -428,7 +449,8 @@ export default function ProposalCycle({
     {selected && <div className="cycle-detail" key={selected.id + selected.status}>
       <div className="panel-title">
         <div>
-          <h4>{companyName(selected.company_id)} · {proposalCode(selected)}</h4>
+          <h4>{displayName(selected)} · {proposalCode(selected)}</h4>
+          <p className="muted">{proposalKindLabel(selected)}{isBudgetProposal(selected) && selected.budget_total_inicial != null ? ' · total inicial ' + money(selected.budget_total_inicial) + (Number(selected.budget_mensalidade) > 0 ? ' · mensalidade ' + money(selected.budget_mensalidade) : '') : ''}</p>
           <p className="muted">
             {money(selected.honorarios_total)} · criada em {fmtDate(selected.created_at)}
             {selected.issued_at ? ' · emitida em ' + fmtDate(selected.issued_at) : ''}
@@ -457,14 +479,14 @@ export default function ProposalCycle({
       </ol>
 
       {canWrite && <div className="cycle-actions">
-        <label className="field">Contato da empresa
+        <label className="field">{isBudgetProposal(selected) ? 'Contato (empresa vinculada ou prospecto)' : 'Contato da empresa'}
           <select value={contact?.id || ''} onChange={(e) => setContactId(e.target.value)} disabled={!contacts.length}>
             {!contacts.length && <option value="">Nenhum contato ativo cadastrado</option>}
             {contacts.map((c) => <option key={c.id} value={c.id}>
               {c.nome}{c.principal ? ' (principal)' : ''}{c.telefone ? ' · WhatsApp' : ''}{c.email ? ' · e-mail' : ''}
             </option>)}
           </select>
-          {!contacts.length && <small>Cadastre em Coleta de documentos &gt; Contatos para enviar follow-up e link de aceite sem digitar destino.</small>}
+          {!contacts.length && <small>{isBudgetProposal(selected) && selected.prospect_contact ? 'Usando o contato informado no orçamento: ' + selected.prospect_contact : 'Cadastre em Coleta de documentos > Contatos para enviar follow-up e link de aceite sem digitar destino.'}</small>}
         </label>
 
         {(PROPOSAL_TRANSITIONS[selected.status] || []).length > 0 && <>
@@ -488,16 +510,38 @@ export default function ProposalCycle({
             && <p className="note">Proposta convertida não pode ser cancelada por aqui: cancele antes os serviços em Honorários.</p>}
         </>}
 
+        <div className="cycle-box">
+          <h5><Send size={15} /> Enviar arquivo + mensagem</h5>
+          <p className="muted">Exporte o PDF (objetivo, sem cores) na composição/orçamento acima, anexe no WhatsApp ou e-mail e acompanhe com esta mensagem breve. Edite se quiser: nada é enviado automaticamente, o envio é seu.</p>
+          <label className="field">Mensagem que acompanha o arquivo
+            <textarea value={exportText} onChange={(e) => setExportText(e.target.value)} rows={4} maxLength={600} />
+          </label>
+          <div className="inline-actions">
+            <button type="button" className="primary" disabled={busy || !(contact?.telefone || selected.prospect_contact)}
+              onClick={() => sendMessage('whatsapp', exportText, 'Proposta ' + proposalCode(selected), 'proposta_exportacao')}>
+              <MessageCircle size={15} /> Abrir no WhatsApp
+            </button>
+            <button type="button" className="secondary" disabled={busy || !(contact?.email || (selected.prospect_contact || '').includes('@'))}
+              onClick={() => sendMessage('email', exportText, 'Proposta ' + proposalCode(selected) + ' — MetOn', 'proposta_exportacao')}>
+              <Mail size={15} /> Abrir e-mail
+            </button>
+            <button type="button" className="secondary" onClick={async () => {
+              try { await navigator.clipboard.writeText(exportText); notify('Mensagem copiada.'); }
+              catch { showError('Não foi possível copiar. Selecione o texto manualmente.'); }
+            }}><Copy size={15} /> Copiar mensagem</button>
+          </div>
+        </div>
+
         {selected.status === 'issued' && <div className="cycle-box">
           <h5><Send size={15} /> Follow-up {plan ? '· ' + plan.label : ''}</h5>
           <p className="muted">7º dia: {fmtDate(plan?.d7)} · 9º dia: {fmtDate(plan?.d9)} · validade: {fmtDate(plan?.expiresOn)}. A mensagem abre no WhatsApp/e-mail para você conferir e enviar; o sistema registra a preparação no log, não envia sozinho.</p>
           <p className="cycle-message">{followMessage}</p>
           <div className="inline-actions">
-            <button type="button" className="primary" disabled={busy || !contact?.telefone}
+            <button type="button" className="primary" disabled={busy || !(contact?.telefone || selected.prospect_contact)}
               onClick={() => sendMessage('whatsapp', followMessage, 'Proposta ' + proposalCode(selected), 'proposta_followup')}>
               <MessageCircle size={15} /> Abrir no WhatsApp
             </button>
-            <button type="button" className="secondary" disabled={busy || !contact?.email}
+            <button type="button" className="secondary" disabled={busy || !(contact?.email || (selected.prospect_contact || '').includes('@'))}
               onClick={() => sendMessage('email', followMessage, 'Proposta ' + proposalCode(selected) + ' — MetOn', 'proposta_followup')}>
               <Mail size={15} /> Abrir e-mail
             </button>
@@ -525,11 +569,11 @@ export default function ProposalCycle({
                 try { await navigator.clipboard.writeText(freshLink.url); notify('Link de aceite copiado.'); }
                 catch { showError('Não foi possível copiar. Selecione o link manualmente.'); }
               }}><Copy size={15} /> Copiar link</button>
-              <button type="button" className="primary" disabled={busy || !contact?.telefone}
+              <button type="button" className="primary" disabled={busy || !(contact?.telefone || selected.prospect_contact)}
                 onClick={() => sendMessage('whatsapp', acceptMessage, 'Aceite da proposta ' + proposalCode(selected), 'proposta_aceite')}>
                 <MessageCircle size={15} /> Enviar no WhatsApp
               </button>
-              <button type="button" className="secondary" disabled={busy || !contact?.email}
+              <button type="button" className="secondary" disabled={busy || !(contact?.email || (selected.prospect_contact || '').includes('@'))}
                 onClick={() => sendMessage('email', acceptMessage, 'Aceite da proposta ' + proposalCode(selected) + ' — MetOn', 'proposta_aceite')}>
                 <Mail size={15} /> Enviar por e-mail
               </button>
@@ -547,11 +591,20 @@ export default function ProposalCycle({
 
         {selected.status === 'accepted' && <div className="cycle-box">
           <h5><ShieldCheck size={15} /> Conversão para cliente ativo</h5>
+          {isBudgetProposal(selected) && !selected.company_id && <label className="field">Empresa cadastrada para vincular na conversão
+            <select value={convertCompanyId} onChange={(e) => setConvertCompanyId(e.target.value)}>
+              <option value="">Selecione a empresa (cadastre antes, se ainda não existe)</option>
+              {companies.filter((c) => c.status === 'ativa' && !c.is_demo).map((c) => (
+                <option key={c.id} value={c.id}>{c.razao_social} · {c.cnpj}</option>
+              ))}
+            </select>
+            <small>Nenhuma empresa é criada automaticamente: abertura aceita vira cliente quando a empresa existir no cadastro.</small>
+          </label>}
           {conversion?.problems.length > 0
             ? <div className="alert error" role="alert"><AlertTriangle size={16} /> {conversion.problems.join(' ')}</div>
             : <>
               <p className="muted">
-                A empresa <b>{companyName(selected.company_id)}</b> já está cadastrada e é reutilizada
+                A empresa <b>{conversionCompany?.razao_social || 'selecionada'}</b> é reutilizada
                 (único por CNPJ, sem duplicar). Serão criados {conversion.servicesToCreate} serviço(s) novo(s)
                 {conversion.services.some((s) => s.existing) ? ' (' + conversion.services.filter((s) => s.existing).length + ' já existe(m) e não duplica(m))' : ''}
                 {' '}e {conversion.onboardingToCreate} item(ns) de entrada.
@@ -566,7 +619,7 @@ export default function ProposalCycle({
               <div className="form-grid">
                 <label className="field">Periodicidade dos serviços
                   <select value={periodicidade} onChange={(e) => setPeriodicidade(e.target.value)}>
-                    <option value="avulso">Avulso (regularização, sem geração automática)</option>
+                    <option value="avulso">Avulso (sem geração automática)</option>
                     <option value="mensal">Mensal</option>
                     <option value="trimestral">Trimestral</option>
                     <option value="anual">Anual</option>

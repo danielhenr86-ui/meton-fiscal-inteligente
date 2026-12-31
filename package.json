@@ -11,7 +11,7 @@
     "build": "node scripts/check.mjs && vite build",
     "preview": "vite preview",
     "check": "node scripts/check.mjs",
-    "test": "node scripts/test-bloco9.mjs && node scripts/test-filtro-recarga.mjs && node scripts/test-orcamento-abertura.mjs && node scripts/test-ux-menu-animacoes.mjs"
+    "test": "node scripts/test-bloco9.mjs && node scripts/test-filtro-recarga.mjs && node scripts/test-orcamento-abertura.mjs && node scripts/test-ux-menu-animacoes.mjs && node scripts/test-blocoB-orcamento-funil.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",

@@ -138,9 +138,68 @@ export const ONBOARDING_TEMPLATE = [
 // cobrança automática; o usuário revisa em Honorários). Idempotente:
 // serviço já criado para a proposta+declaração e item de onboarding já
 // criado para a proposta+ordem são reaproveitados, não duplicados.
+export const BUDGET_TYPE_LABEL = { abertura: 'Abertura de empresa', alteracao: 'Alteração cadastral / contratual', baixa: 'Baixa de empresa' };
+export function isBudgetProposal(proposal) { return proposal?.kind === 'orcamento'; }
+export function proposalDisplayName(proposal, companies = []) {
+  if (isBudgetProposal(proposal)) return proposal.prospect_name || proposal.budget_payload?.form?.cliente || 'Cliente do orçamento';
+  return companies.find((c) => c.id === proposal?.company_id)?.razao_social || 'Empresa não identificada';
+}
+export function proposalKindLabel(proposal) {
+  return isBudgetProposal(proposal)
+    ? 'Orçamento · ' + (BUDGET_TYPE_LABEL[proposal.budget_type] || proposal.budget_type || '')
+    : 'Regularização por competência';
+}
+// Serviços que a conversão de um orçamento cria (espelha o RPC do Bloco B):
+// honorários do serviço (avulso por padrão) + mensalidade contábil mensal
+// quando informada. Chave de idempotência: proposal_id + declaration_code.
+export function budgetServicePlan(proposal, existingServices = []) {
+  const tipo = proposal?.budget_type || 'abertura';
+  const services = [{
+    declaration_code: 'orcamento_' + tipo,
+    declaration_name: BUDGET_TYPE_LABEL[tipo] || tipo,
+    servico: BUDGET_TYPE_LABEL[tipo] || 'Serviço contábil',
+    descricao: (BUDGET_TYPE_LABEL[tipo] || tipo) + ' — proposta ' + proposalCode(proposal),
+    valor: Number(proposal?.honorarios_total || 0),
+    periodicidade: 'avulso',
+  }];
+  const mensalidade = Number(proposal?.budget_mensalidade || proposal?.budget_payload?.totals?.mensalidade || 0);
+  if (mensalidade > 0) services.push({
+    declaration_code: 'mensalidade_contabil',
+    declaration_name: 'Mensalidade contábil',
+    servico: 'Contabilidade mensal',
+    descricao: 'Mensalidade contábil — proposta ' + proposalCode(proposal),
+    valor: mensalidade,
+    periodicidade: 'mensal',
+  });
+  return services.map((svc) => {
+    const existing = existingServices.find((x) => x.proposal_id === proposal?.id && x.declaration_code === svc.declaration_code);
+    return { ...svc, existing: Boolean(existing), existingId: existing?.id || null };
+  });
+}
+
 export function conversionPlan({ proposal, company, items = [], existingServices = [], existingOnboarding = [], periodicidade = 'avulso', diaVencimento = 10, todayISO } = {}) {
   const today = todayISO || todayInSaoPaulo();
   const problems = [];
+  if (isBudgetProposal(proposal)) {
+    if (!proposal || proposal.status !== 'accepted') problems.push('Só proposta aceita pode ser convertida.');
+    if (!company) problems.push('Vincule uma empresa cadastrada para converter: cadastre a empresa (após a abertura) ou selecione a empresa existente abaixo. Nenhuma empresa é criada automaticamente.');
+    else {
+      if (company.is_demo) problems.push('Empresa de demonstração não pode ser convertida.');
+      if (company.status && company.status !== 'ativa') problems.push('Empresa ' + company.status + ': reative em Empresas antes de converter.');
+    }
+    const services = budgetServicePlan(proposal, existingServices)
+      .map((svc) => ({ ...svc, dia_vencimento: Math.min(31, Math.max(1, Number(diaVencimento) || 10)) }));
+    const onboarding = ONBOARDING_TEMPLATE.map((step) => ({
+      ...step, prazo: addDaysISO(today, step.prazoDias),
+      existing: existingOnboarding.some((o) => o.proposal_id === proposal?.id && o.ordem === step.ordem),
+    }));
+    return {
+      problems, companyAction: company ? 'reutilizar' : null, services,
+      servicesToCreate: services.filter((x) => !x.existing).length,
+      onboarding, onboardingToCreate: onboarding.filter((o) => !o.existing).length,
+      alreadyConverted: Boolean(proposal?.converted_at), geraCobranca: false, budget: true,
+    };
+  }
   if (!proposal) problems.push('Proposta não selecionada.');
   else if (proposal.status !== 'accepted') problems.push('Só proposta aceita pode ser convertida.');
   if (!company) problems.push('Empresa da proposta não encontrada no cadastro.');
@@ -195,16 +254,17 @@ const fmtDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
 const fmtMoney = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export function followUpMessage({ proposal, companyName, contactName, stage }) {
+  const objeto = isBudgetProposal(proposal) ? 'o orçamento' : 'a proposta';
   const nome = contactName ? ', ' + contactName.split(' ')[0] : '';
   const validade = fmtDate(proposal?.expires_on);
   const total = fmtMoney(proposal?.honorarios_total);
   if (stage === 'followup_9') {
-    return 'Olá' + nome + '! Passando para lembrar que a proposta ' + proposalCode(proposal) + ' da ' + (companyName || 'sua empresa') + ', no valor de ' + total + ', vale até ' + validade + ' (amanhã é o último dia dentro da validade). Se quiser, já deixo o aceite registrado e começamos a regularização. Ficou alguma dúvida sobre o escopo ou o valor?';
+    return 'Olá' + nome + '! Passando para lembrar que ' + objeto + ' ' + proposalCode(proposal) + ' da ' + (companyName || 'sua empresa') + ', no valor de ' + total + ', vale até ' + validade + ' (amanhã é o último dia dentro da validade). Se quiser, já deixo o aceite registrado e começamos a regularização. Ficou alguma dúvida sobre o escopo ou o valor?';
   }
   if (stage === 'vencida') {
-    return 'Olá' + nome + '! A proposta ' + proposalCode(proposal) + ' da ' + (companyName || 'sua empresa') + ' venceu em ' + validade + '. Se ainda fizer sentido regularizar, eu atualizo os valores e emito uma nova proposta com validade de 10 dias. Quer que eu atualize?';
+    return 'Olá' + nome + '! ' + (objeto === 'o orçamento' ? 'O orçamento ' : 'A proposta ') + proposalCode(proposal) + ' da ' + (companyName || 'sua empresa') + ' venceu em ' + validade + '. Se ainda fizer sentido regularizar, eu atualizo os valores e emito uma nova proposta com validade de 10 dias. Quer que eu atualize?';
   }
-  return 'Olá' + nome + '! Tudo bem? Passando para saber se conseguiu avaliar a proposta ' + proposalCode(proposal) + ' da ' + (companyName || 'sua empresa') + ', no valor de ' + total + ', válida até ' + validade + '. Posso esclarecer qualquer ponto do escopo ou das competências incluídas.';
+  return 'Olá' + nome + '! Tudo bem? Passando para saber se conseguiu avaliar ' + objeto + ' ' + proposalCode(proposal) + ' da ' + (companyName || 'sua empresa') + ', no valor de ' + total + ', válida até ' + validade + '. Posso esclarecer qualquer ponto do escopo ou dos valores.';
 }
 
 export function acceptanceMessage({ proposal, companyName, contactName, link }) {
@@ -214,4 +274,24 @@ export function acceptanceMessage({ proposal, companyName, contactName, link }) 
 
 export function normalizeSearch(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+// Mensagem breve que acompanha o arquivo exportado (WhatsApp/e-mail):
+// frase sobre o que foi enviado + pergunta de fechamento que engata o
+// retorno. Editável antes de enviar; nada é enviado automaticamente.
+export function exportMessage({ proposal, companyName, contactName }) {
+  const nome = contactName ? ', ' + String(contactName).split(' ')[0] : '';
+  const validade = fmtDate(proposal?.expires_on);
+  if (isBudgetProposal(proposal)) {
+    const tipo = (BUDGET_TYPE_LABEL[proposal.budget_type] || 'serviço contábil').toLowerCase();
+    const total = fmtMoney(proposal.budget_total_inicial ?? proposal.honorarios_total);
+    return 'Olá' + nome + '! Segue em anexo o orçamento de ' + tipo + ' da MetOn'
+      + (companyName ? ' para ' + companyName : '') + ', no total inicial estimado de ' + total
+      + ', válido até ' + validade + '. Nele está só o que será feito, os valores e as condições. '
+      + 'Posso reservar sua vaga para começarmos essa semana?';
+  }
+  return 'Olá' + nome + '! Segue em anexo a proposta de regularização da MetOn'
+    + (companyName ? ' para ' + companyName : '') + ', no valor de ' + fmtMoney(proposal?.honorarios_total)
+    + ', válida até ' + validade + '. Nela estão os serviços, as competências e as condições. '
+    + 'Posso reservar sua vaga para começarmos essa semana?';
 }
