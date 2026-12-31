@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from './supabase';
 import {exportMessage} from './proposalCycle.js';
+import {exportStamp,issuedLine} from './exportStamp.js';
 import {sendToClient} from './communication.js';
 import {advanceFrom,advanceIntoTabContent} from './guidedFlow.js';
 import BrandMark from './BrandMark';
@@ -114,7 +115,7 @@ export default function BudgetProposal({org,canWrite,notify,showError,companies=
   }finally{savingRef.current=false;setSavingFunnel(false);}
  };
  const exportJson=()=>{
-  const blob=new Blob([JSON.stringify({form,costs,extras,content,total,validUntil},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({emitido_em:exportStamp(),form,costs,extras,content,total,validUntil},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='orcamento-'+(form.cliente||'cliente').toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.json';
   document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
@@ -294,7 +295,7 @@ export default function BudgetProposal({org,canWrite,notify,showError,companies=
    <header className="budget-print-head"><div className="budget-print-brand"><BrandMark className="brand-mark-print"/><div><span className="eyebrow">METON INTELIGÊNCIA CONTÁBIL</span>
      <h3>Proposta de {SERVICE_TYPES[form.tipo].label.toLowerCase()}</h3>
      <p>Preparada para <b>{form.cliente||'cliente a informar'}</b>{form.documento?' · '+form.documento:''}</p></div></div>
-     <div className="budget-valid"><small>{budgetNumber} · {today}</small><b>Validade até {validUntil}</b>
+     <div className="budget-valid"><small>{budgetNumber} · {issuedLine()}</small><b>Validade até {validUntil}</b>
      <small>{form.contatoMeton||METON_CONTACT_LINE}</small></div></header>
    <div className="budget-benefit"><h4>O que você ganha com este serviço</h4><p>{benefit}</p>
      {form.fraseMotivadora&&<p className="budget-phrase">“{form.fraseMotivadora}”</p>}</div>
@@ -357,7 +358,7 @@ export default function BudgetProposal({org,canWrite,notify,showError,companies=
      <small>MetOn Inteligência Contábil</small></div>
    <p className="budget-disclaimer">Valores informados nesta proposta; custas de órgãos só fecham na guia, na data do protocolo
      {total.aConfirmar>0?' ('+total.aConfirmar+' item(ns) a confirmar)':''}. Tributos mensais da empresa não estão neste total.</p>
-   <footer className="budget-print-foot">MetOn Inteligência Contábil · {form.contatoMeton||METON_CONTACT_LINE}</footer>
+   <footer className="budget-print-foot">MetOn Inteligência Contábil · {form.contatoMeton||METON_CONTACT_LINE} · {issuedLine()}</footer>
   </article>
  </div>;
 }
