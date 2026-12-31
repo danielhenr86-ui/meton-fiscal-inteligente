@@ -1,0 +1,48 @@
+# MetOn Fiscal Inteligente — configuração local/CLI do Supabase.
+# project_id é o nome local do projeto (não é o ref remoto nem segredo).
+# O vínculo com o projeto remoto é feito via `supabase link`, fora deste arquivo.
+# verify_jwt conferido no projeto de produção em 27/12/2026: todas true.
+# expire-proposal-documents deve virar false junto com a migration
+# 20261227020000_retencao_pdf_rpc_e_cron.sql (autenticação pelo header
+# x-retention-secret); até lá, este arquivo registra o estado real.
+# Sem seções [auth]/[api]/[storage] de propósito: config push aplicaria
+# valores no projeto real; versionar só copiando do painel, nunca chutando.
+project_id = "meton-fiscal-inteligente"
+
+[functions.invite-team-member]
+verify_jwt = true
+
+[functions.validate-and-upload-proposal-pdf]
+verify_jwt = true
+
+[functions.sync-simples-news]
+verify_jwt = true
+
+[functions.sync-receita-agenda]
+verify_jwt = true
+
+[functions.expire-proposal-documents]
+verify_jwt = true
+
+# Bloco 5: link público de coleta. verify_jwt=false porque o cliente não tem
+# login; a autenticação é o token da solicitação (hash no banco, validade,
+# revogação e teto de uploads validados na função).
+[functions.coleta-documentos]
+verify_jwt = false
+
+# Bloco 6: emissão de boleto/PIX via gateway (usuário logado com escrita).
+# Sem o secret ASAAS_API_KEY a função responde 501 e nada é emitido.
+[functions.emitir-cobranca]
+verify_jwt = true
+
+# Bloco 6: webhook do gateway para baixa automática. verify_jwt=false
+# porque quem chama é o provedor; a autenticação é o header
+# asaas-access-token conferido contra o secret ASAAS_WEBHOOK_TOKEN.
+[functions.billing-webhook]
+verify_jwt = false
+
+# Bloco 7: aceite simples da proposta pelo link público. verify_jwt=false
+# porque o cliente não tem login; a autenticação é o token do link (hash no
+# banco, validade curta, revogação e uso único validados na função).
+[functions.proposta-aceite]
+verify_jwt = false

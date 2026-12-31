@@ -27,3 +27,12 @@
 - Testar navegadores Chrome/Safari mobile e desktop.
 - Verificar erros do console e telas vazias após login e logout.
 - Backup e plano de restauração antes de cadastrar clientes reais.
+
+## Acrescentado no Bloco 2 (27/12/2026)
+
+- Propostas: compor a partir de PDF com OCR, PDF escaneado recusado, validade de 10 dias, histórico e trava de proposta emitida.
+- Honorários: serviços, cobranças e mensagem de cobrança.
+- Legislação: sync de notícias do Simples e agenda da Receita via edge functions; revisor não edita legislação (Bloco 1).
+- Compartilhamento de documento: link de 4 horas registrado em `document_share_log`; revisor somente leitura não compartilha.
+- CSP do `vercel.json`: exercitar login, consulta CNPJ nas duas telas, CNAE/IBGE, upload de PDF de proposta com OCR (CDN jsDelivr), avatar, download de documento, impressão A4 e PWA, conferindo violações no console.
+- Retenção de PDF de proposta: após aplicar `20261227020000_retencao_pdf_rpc_e_cron.sql` e o redeploy com `verify_jwt = false`, testar chamada manual e o job das 03:00.

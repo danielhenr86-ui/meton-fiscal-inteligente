@@ -1,5 +1,32 @@
 export const regimeNome={MEI:'MEI/SIMEI',SN:'Simples Nacional',LP:'Lucro Presumido',LR:'Lucro Real'};
-export const statusNome={pendente:'Pendente',em_andamento:'Em andamento',em_revisao:'Em revisão',concluida:'Concluída',cancelada:'Cancelada',em_analise:'Em análise',aberto:'Aberto',ok:'Regular',divergencia:'Divergência',nao_aplicavel:'Não aplicável'};
+// Bloco 9: terminologia limpa. Só rótulo de exibição — os valores gravados
+// no banco não mudam. statusLabel nunca devolve o código cru com sublinhado.
+export const statusNome={
+ pendente:'Pendente',em_andamento:'Em andamento',em_revisao:'Em revisão',
+ concluida:'Concluída',concluido:'Concluído',cancelada:'Cancelada',cancelado:'Cancelado',
+ em_analise:'Em análise',aberto:'Aberto',aberta:'Aberta',aguardando:'Aguardando',
+ ok:'Regular',divergencia:'Divergência',nao_aplicavel:'Não aplicável',
+ ativa:'Ativa',suspensa:'Suspensa',inativa:'Inativa',ativo:'Ativo',inativo:'Inativo',
+ rascunho:'Rascunho',verificada:'Verificada',nao_verificada:'Não verificada',
+ positiva:'Positiva',positiva_com_efeitos:'Positiva com efeitos de negativa',
+ negativa:'Negativa',vencida:'Vencida',a_vencer:'A vencer',valida:'Válida',
+ paga:'Paga',pago:'Pago',parcial:'Parcial',recebida:'Recebida',recebido:'Recebido',
+ dispensado:'Dispensado',realizado:'Realizado',realizada:'Realizada',
+ alta:'Alta',normal:'Normal',baixa:'Baixa',media:'Média',critica:'Crítica',
+ baixo:'Baixo',medio:'Médio',alto:'Alto',
+ pendente_revisao:'Pendente de revisão',pendente_dados:'Pendente de dados',
+ tarefa_gerada:'Tarefa gerada',aplicavel:'Aplicável',regra_nao_verificada:'Regra não verificada',
+ admin:'Administrador',analista:'Analista',revisor:'Revisor',
+ fiscal:'Fiscal',contabil:'Contábil',pessoal:'Pessoal',societario:'Societário',tributario:'Tributário',
+ socio:'Sócio',administrador:'Administrador',representante:'Representante legal',procurador:'Procurador'
+};
+export function statusLabel(value){
+ if(value===null||value===undefined||value==='')return '—';
+ const key=String(value);
+ if(statusNome[key])return statusNome[key];
+ const text=key.replace(/_/g,' ').trim();
+ return text?text[0].toUpperCase()+text.slice(1):'—';
+}
 export const cnpjDigits=v=>String(v||'').replace(/\D/g,'');
 export function cnpjValido(value){const c=cnpjDigits(value);if(c.length!==14||/^(\d)\1{13}$/.test(c))return false;const digit=(len)=>{let w=len===12?5:6,s=0;for(let i=0;i<len;i++){s+=Number(c[i])*w;w=w===2?9:w-1}const r=s%11;return r<2?0:11-r};return digit(12)===Number(c[12])&&digit(13)===Number(c[13]);}
 export function fmtCnpj(v){const c=cnpjDigits(v);return c.length===14?c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):v}

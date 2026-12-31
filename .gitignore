@@ -6,3 +6,12 @@ dist/
 .DS_Store
 *.log
 .vercel/
+*.pem
+*.p12
+*.pfx
+*.key
+*.cer
+*.crt
+id_rsa*
+supabase/.temp/
+coverage/

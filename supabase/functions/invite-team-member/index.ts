@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -12,9 +12,12 @@ const reply = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
-// Escape LIKE metacharacters so an email containing % or _ is matched literally.
-const escapeLikePattern = (value: string) =>
-  value.replace(/[\\%_]/g, (char) => `\\${char}`);
+// Bloco 1 (auditoria 27/12/2026): o link de convite pousa sempre na origem oficial.
+// Antes qualquer Origin HTTPS era aceito e o token ia para essa origem.
+// APP_ORIGIN permite trocar por ambiente, mas só origens da allowlist valem.
+const ALLOWED_ORIGINS = ["https://meton-fiscal-inteligente.vercel.app"];
+const configuredOrigin = Deno.env.get("APP_ORIGIN") || ALLOWED_ORIGINS[0];
+const APP_ORIGIN = ALLOWED_ORIGINS.includes(configuredOrigin) ? configuredOrigin : ALLOWED_ORIGINS[0];
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -56,40 +59,68 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "Apenas administradores aprovados podem enviar convites." }, 403);
     }
 
-    const { data: existingProfile, error: profileError } = await admin
-      .from("profiles").select("id").ilike("email", escapeLikePattern(email)).maybeSingle();
-    if (profileError) return reply({ error: "Não foi possível consultar o cadastro do usuário." }, 500);
+    // Localiza o convidado em auth.users (fonte da verdade), nunca em profiles.email:
+    // esse campo é editável pelo dono e sem unique, então um terceiro podia gravar o
+    // e-mail do futuro convidado no próprio perfil e capturar o vínculo.
+    let existingUser: { id: string; email_confirmed_at?: string | null } | null = null;
+    for (let page = 1; page <= 20 && !existingUser; page++) {
+      const { data: listed, error: listError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (listError) return reply({ error: "Não foi possível consultar o cadastro do usuário." }, 500);
+      const users = listed?.users || [];
+      existingUser = users.find((u) => (u.email || "").trim().toLowerCase() === email) || null;
+      if (users.length < 1000) break;
+    }
 
-    if (existingProfile?.id) {
-      const { error } = await admin.from("memberships").upsert(
-        { org_id: orgId, user_id: existingProfile.id, role, approved: false },
-        { onConflict: "org_id,user_id" },
-      );
-      if (error) return reply({ error: "Não foi possível solicitar acesso: " + error.message }, 500);
+    if (existingUser?.id) {
+      const { data: current, error: currentError } = await admin
+        .from("memberships").select("role,approved")
+        .eq("org_id", orgId).eq("user_id", existingUser.id).maybeSingle();
+      if (currentError) return reply({ error: "Não foi possível consultar o vínculo atual." }, 500);
+
+      // Re-convidar quem já é membro aprovado NÃO rebaixa nem desativa ninguém.
+      // Mudança de papel é só pela tela de equipe, de forma explícita.
+      if (current?.approved) return reply({ ok: true, existing: true, already_member: true });
+
+      if (current) {
+        // Pendente: no máximo ajusta o papel pretendido, continua pendente.
+        const { error } = await admin.from("memberships")
+          .update({ role }).eq("org_id", orgId).eq("user_id", existingUser.id).eq("approved", false);
+        if (error) return reply({ error: "Não foi possível solicitar acesso: " + error.message }, 500);
+      } else {
+        const { error } = await admin.from("memberships").insert(
+          { org_id: orgId, user_id: existingUser.id, role, approved: false },
+        );
+        if (error) return reply({ error: "Não foi possível solicitar acesso: " + error.message }, 500);
+      }
+      // Convidado que ainda não confirmou o e-mail recebe o convite de novo.
+      if (!existingUser.email_confirmed_at) {
+        const { error: resendError } = await admin.auth.admin.inviteUserByEmail(email, {
+          redirectTo: APP_ORIGIN, data: { invited_to_org: orgId, invited_by: authData.user.id },
+        });
+        if (resendError) {
+          return reply({ ok: true, existing: true, resent: false, warning: "Vínculo pendente registrado, mas o reenvio do convite falhou: " + resendError.message });
+        }
+        return reply({ ok: true, existing: true, resent: true });
+      }
       return reply({ ok: true, existing: true });
     }
 
-    const origin = req.headers.get("origin");
-    const redirectTo = origin && /^https:\/\//i.test(origin)
-      ? origin : "https://meton-fiscal-inteligente.vercel.app";
     const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo, data: { invited_to_org: orgId, invited_by: authData.user.id },
+      redirectTo: APP_ORIGIN, data: { invited_to_org: orgId, invited_by: authData.user.id },
     });
     if (inviteError || !invited.user) {
       return reply({ error: inviteError?.message || "Falha ao gerar convite." }, 400);
     }
 
+    // ignoreDuplicates: retry ou corrida nunca sobrescreve papel/aprovação existentes.
     const { error: insertError } = await admin.from("memberships").upsert(
       { org_id: orgId, user_id: invited.user.id, role, approved: false },
-      { onConflict: "org_id,user_id" },
+      { onConflict: "org_id,user_id", ignoreDuplicates: true },
     );
     if (insertError) return reply({ error: "Convite criado, mas não foi possível vincular ao escritório: " + insertError.message }, 500);
 
-    const { error: cleanupError } = await admin.from("memberships").delete()
-      .eq("user_id", invited.user.id).neq("org_id", orgId);
-    if (cleanupError) {
-      return reply({ error: "Convite enviado, mas não foi possível restringir o vínculo ao escritório escolhido: " + cleanupError.message }, 500);
-    }
+    // Sem cleanup de outras organizações: com multi-org liberado, apagar vínculos
+    // de outras orgs destruiria acessos legítimos do convidado.
     return reply({ ok: true, existing: false });
   } catch (error) {
     return reply({ error: error instanceof Error ? error.message : "Erro interno ao enviar convite." }, 500);
