@@ -89,7 +89,7 @@ export default function ProposalAcceptancePublic({ token }) {
   return <main className="coleta-shell">
     <section className="coleta-card coleta-enter aceite-card">
       <div className="brand coleta-brand"><BrandMark/><span>METON <b>FISCAL</b></span></div>
-      <span className="eyebrow">PROPOSTA COMERCIAL {view.codigo}</span>
+      <span className="eyebrow">{view.tipo_orcamento ? 'ORÇAMENTO · ' + view.tipo_orcamento.toUpperCase() : 'PROPOSTA COMERCIAL'} {view.codigo}</span>
       <h1>{done ? 'Aceite registrado. Obrigado!' : 'Confira e registre o aceite'}</h1>
       <p className="coleta-empresa">{view.empresa}{view.cnpj ? ' · ' + view.cnpj : ''}</p>
       <p className="note">Emitida em {fmtDate(view.emitida_em)} · válida até {fmtDate(view.valida_ate)}.</p>
@@ -107,7 +107,12 @@ export default function ProposalAcceptancePublic({ token }) {
         <div><span>Subtotal dos honorários</span><b>{money(view.subtotal)}</b></div>
         {Number(view.taxa_urgencia) > 0 && <div><span>Taxa de urgência</span><b>{money(view.taxa_urgencia)}</b></div>}
         <div className="aceite-total"><span>Total de honorários</span><strong>{money(view.honorarios_total)}</strong></div>
-        <p className="note">Multas e encargos oficiais, quando houver, são separados e não compõem este total.</p>
+        {view.tipo_orcamento ? <>
+          {Number(view.custas_estimadas) > 0 && <div><span>Custas estimadas de órgãos</span><b>{money(view.custas_estimadas)}</b></div>}
+          <div className="aceite-total"><span>Total inicial estimado</span><strong>{money(view.total_inicial)}</strong></div>
+          {Number(view.mensalidade) > 0 && <div><span>Mensalidade contábil</span><b>{money(view.mensalidade)}/mês</b></div>}
+          <p className="note">Custas de órgãos só fecham na guia, na data do protocolo. Tributos mensais da empresa não estão neste total.</p>
+        </> : <p className="note">Multas e encargos oficiais, quando houver, são separados e não compõem este total.</p>}
       </div>
 
       {done ? <div className="coleta-done coleta-pop">
@@ -119,7 +124,7 @@ export default function ProposalAcceptancePublic({ token }) {
         </label>
         <label className="checklabel">
           <input type="checkbox" checked={ciencia} onChange={(e) => setCiencia(e.target.checked)} required />
-          Li o resumo acima e concordo com o escopo e o valor total de {money(view.honorarios_total)}.
+          Li o resumo acima e concordo com o escopo e o valor total de {money(view.tipo_orcamento ? view.total_inicial : view.honorarios_total)}.
         </label>
         {error && <div className="alert error" role="alert"><TriangleAlert size={17} />{error}</div>}
         <button className="primary aceite-submit" disabled={busy || nome.trim().length < 3 || !ciencia}>

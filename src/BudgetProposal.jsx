@@ -1,11 +1,12 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {supabase} from './supabase';
 import {advanceFrom,advanceIntoTabContent} from './guidedFlow.js';
 import BrandMark from './BrandMark';
 import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen,RefreshCw,FilePlus2} from 'lucide-react';
-import {SERVICE_TYPES,METON_CONTACT_LINE,accountantText,applyCnaeLookup,benefitText,blankCosts,blankForm,buildContent,buildTimeline,commercialTerms,duplicateDraft,fatorR,formatCnae,lookupCnae,nextMotivationalPhrase,normalizeSecondaryList,referenceCosts,regimeComparison,secondaryLine,totals,upsertDraft,validateBudget} from './budgetProposal.js';
+import {SERVICE_TYPES,METON_CONTACT_LINE,accountantText,applyCnaeLookup,benefitText,blankCosts,blankForm,budgetFromPayload,budgetPayload,buildContent,buildTimeline,commercialTerms,duplicateDraft,fatorR,formatCnae,lookupCnae,nextMotivationalPhrase,normalizeSecondaryList,referenceCosts,regimeComparison,secondaryLine,totals,upsertDraft,validateBudget} from './budgetProposal.js';
 const money=v=>Number(String(v??'').replace(',','.'))>0||v===0||v==='0'?Number(String(v).replace(',','.')).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'a informar';
 const moneyOrZero=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export default function BudgetProposal({org,canWrite,notify}){
+export default function BudgetProposal({org,canWrite,notify,showError,companies=[],initialProposal,onSaved}){
  const key='meton-budget-draft-v3-'+(org||'local'); // v3: nasce limpo e neutro, sem valores pré-definidos
  const normalizeForm=f=>{const out={...blankForm(),...(f||{})};out.cnaesSecundarios=normalizeSecondaryList(out.cnaesSecundarios);
    if(!out.contatoMeton)out.contatoMeton=METON_CONTACT_LINE;if(!out.fraseMotivadora)out.fraseMotivadora=nextMotivationalPhrase('');return out};
@@ -16,8 +17,24 @@ export default function BudgetProposal({org,canWrite,notify}){
  const draftsKey='meton-budget-drafts-'+(org||'local');
  const [drafts,setDrafts]=useState(()=>{try{return JSON.parse(localStorage.getItem(draftsKey)||'[]')}catch{return[]}});
  const [draftName,setDraftName]=useState('');
+ // Bloco B: orçamento no funil. clientKey identifica este rascunho no
+ // banco (reenvio atualiza a mesma proposta, nunca duplica).
+ const [clientKey,setClientKey]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)||'{}').clientKey||crypto.randomUUID()}catch{return crypto.randomUUID()}});
+ const [linkedCompanyId,setLinkedCompanyId]=useState('');
+ const [savedProposal,setSavedProposal]=useState(null);
+ const [savingFunnel,setSavingFunnel]=useState(false);
+ const [funnelUnavailable,setFunnelUnavailable]=useState(false);
+ const savingRef=useRef(false);
+ useEffect(()=>{if(!initialProposal?.budget_payload)return;
+   const loaded=budgetFromPayload(initialProposal.budget_payload);
+   if(loaded){setForm(normalizeForm(loaded.form));setCosts(loaded.costs);setExtras(loaded.extras);setTouchedCosts(true);}
+   if(initialProposal.client_key)setClientKey(initialProposal.client_key);
+   setLinkedCompanyId(initialProposal.company_id||'');
+   setSavedProposal(initialProposal);
+   // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[initialProposal?.id]);
  useEffect(()=>{try{localStorage.setItem(draftsKey,JSON.stringify(drafts))}catch{}},[draftsKey,drafts]);
- useEffect(()=>{try{localStorage.setItem(key,JSON.stringify({form,costs,extras}))}catch{}},[key,form,costs,extras]);
+ useEffect(()=>{try{localStorage.setItem(key,JSON.stringify({form,costs,extras,clientKey}))}catch{}},[key,form,costs,extras,clientKey]);
  const content=useMemo(()=>buildContent(form),[form]);
  const total=useMemo(()=>totals(form,costs,extras),[form,costs,extras]);
  const fr=useMemo(()=>fatorR(form),[form]);
@@ -58,11 +75,32 @@ export default function BudgetProposal({org,canWrite,notify}){
  const cnaeLookup=useMemo(()=>lookupCnae(form.cnaePrincipal),[form.cnaePrincipal]);
  const setCost=(id,field,value)=>{setTouchedCosts(true);setCosts(old=>old.map(r=>r.id===id?{...r,[field]:value}:r))};
  const applyReference=()=>{setTouchedCosts(true);setCosts(referenceCosts(form));notify?.('Valores de referência aplicados como sugestão. Confira cada um na guia do órgão.')};
- const clear=()=>{const fresh=blankForm();fresh.fraseMotivadora=nextMotivationalPhrase(form.fraseMotivadora);setForm(fresh);setExtras([]);setTouchedCosts(false);setCosts(blankCosts(fresh));setDraftName('');notify?.('Nova proposta limpa, com frase nova.');};
+ const clear=()=>{setClientKey(crypto.randomUUID());setSavedProposal(null);setLinkedCompanyId('');const fresh=blankForm();fresh.fraseMotivadora=nextMotivationalPhrase(form.fraseMotivadora);setForm(fresh);setExtras([]);setTouchedCosts(false);setCosts(blankCosts(fresh));setDraftName('');notify?.('Nova proposta limpa, com frase nova.');};
  const saveDraft=()=>{const name=draftName.trim()||form.cliente.trim()||'Orçamento sem nome';
    const draft={id:crypto.randomUUID(),name,updatedAt:new Date().toISOString(),form,costs,extras};
    setDrafts(old=>upsertDraft(old,draft));notify?.('Rascunho salvo neste navegador: '+name);};
  const loadDraft=d=>{setForm(normalizeForm(d.form));setCosts(d.costs||blankCosts(d.form));setExtras(d.extras||[]);setTouchedCosts(true);setDraftName(d.name);notify?.('Rascunho aberto: '+d.name);};
+ const saveToFunnel=async()=>{
+  if(savingRef.current||!canWrite)return;
+  if(!form.cliente.trim()){showError?.('Informe o cliente/prospecto antes de salvar o orçamento no funil.');return;}
+  savingRef.current=true;setSavingFunnel(true);
+  try{
+   const {data,error}=await supabase.rpc('save_budget_proposal',{
+     _org_id:org,_client_key:clientKey,
+     _payload:budgetPayload(form,costs,extras),
+     _company_id:linkedCompanyId||null});
+   if(error)throw error;
+   setSavedProposal(data);setFunnelUnavailable(false);
+   notify?.(data?.created?'Orçamento salvo no funil comercial (código '+(data.id||'').slice(0,8).toUpperCase()+'). Emita, gere o link de aceite e acompanhe o follow-up no ciclo abaixo.'
+     :'Orçamento atualizado no funil, sem duplicar (código '+(data?.id||'').slice(0,8).toUpperCase()+').');
+   onSaved?.(data);
+  }catch(error){
+   if(error?.code==='PGRST202'||/Could not find the function|function .* does not exist/i.test(error?.message||'')){
+     setFunnelUnavailable(true);
+     showError?.('A migration do Bloco B ainda não foi aplicada neste banco: o orçamento continua salvo neste navegador, mas ainda não entra no funil.');
+   }else showError?.(error?.message||'Não foi possível salvar o orçamento no funil.');
+  }finally{savingRef.current=false;setSavingFunnel(false);}
+ };
  const exportJson=()=>{
   const blob=new Blob([JSON.stringify({form,costs,extras,content,total,validUntil},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -80,7 +118,7 @@ export default function BudgetProposal({org,canWrite,notify}){
  return <div className="budget-proposal">
   <section className="panel budget-form-panel">
    <div className="panel-title"><div><span className="eyebrow">ORÇAMENTO · ABERTURA / ALTERAÇÃO / BAIXA</span><h3>Dados do orçamento</h3>
-   <p className="muted">Formulário limpo e neutro: nada vem pré-definido. Conteúdo e totais se montam do que você preencher. Ao escolher uma opção definida, o foco avança para o próximo item; voltar e navegar livremente continua possível. Rascunho salvo neste navegador.</p></div>
+   <p className="muted">Formulário limpo e neutro: nada vem pré-definido. Conteúdo e totais se montam do que você preencher. Ao escolher uma opção definida, o foco avança para o próximo item; voltar e navegar livremente continua possível. Rascunho salvo neste navegador e, ao salvar no funil, proposta de verdade no banco.</p></div>
    <div className="inline-actions"><button className="secondary" onClick={clear}><FilePlus2 size={15}/> Nova proposta</button></div></div>
    <div className="segmented budget-type" role="tablist" aria-label="Tipo de serviço">
     {Object.entries(SERVICE_TYPES).map(([id,item])=><button key={id} type="button" role="tab" aria-selected={form.tipo===id}
@@ -93,6 +131,11 @@ export default function BudgetProposal({org,canWrite,notify}){
     {field('Cliente / prospect','cliente',{placeholder:'Nome do cliente ou da empresa'})}
     {field('CPF/CNPJ (opcional)','documento')}
     {field('Contato (WhatsApp/e-mail)','contato')}
+    <label className="field">Empresa já cadastrada (opcional)<select value={linkedCompanyId} disabled={!canWrite}
+      onChange={e=>setLinkedCompanyId(e.target.value)}>
+      <option value="">Sem empresa vinculada (prospecto)</option>
+      {companies.filter(c=>c.status==='ativa'&&!c.is_demo).map(c=><option key={c.id} value={c.id}>{c.razao_social} · {c.cnpj}</option>)}
+    </select><small>Abertura pode ficar sem vínculo; a empresa é vinculada na conversão, após o aceite.</small></label>
     <label className="field">Natureza jurídica<select value={form.natureza} disabled={!canWrite} onChange={e=>{set('natureza',e.target.value);advanceFrom(e.currentTarget);}}>
       {['','SLU — Sociedade Limitada Unipessoal','LTDA — Sociedade Limitada','Empresário Individual','MEI','Sociedade Simples','Outra'].map(v=><option key={v||'vazio'} value={v}>{v||'Selecione'}</option>)}</select></label>
     <label className="field">Porte<select value={form.porte} disabled={!canWrite} onChange={e=>{set('porte',e.target.value);advanceFrom(e.currentTarget);}}>
@@ -194,8 +237,16 @@ export default function BudgetProposal({org,canWrite,notify}){
        onChange={e=>setExtras(old=>old.map(r=>r.id===row.id?{...r,amount:e.target.value}:r))}/></label>
      <button className="icon-button" aria-label="Remover custa" onClick={()=>setExtras(old=>old.filter(r=>r.id!==row.id))}><Trash2 size={16}/></button>
    </div>)}
+   <div className="panel-title budget-subtitle"><div><h3>Funil comercial</h3>
+    <p className="muted">Salvar no funil grava este orçamento como proposta no banco: entra no ciclo abaixo com emissão, link de aceite, follow-up no 7º e no 9º dia e conversão. Salvar de novo atualiza a mesma proposta, sem duplicar.</p></div></div>
+   {funnelUnavailable&&<div className="budget-warnings" role="alert"><b><AlertTriangle size={15}/> Migration do Bloco B não aplicada</b>
+     <p>O orçamento continua salvo neste navegador. Aplicar <code>20261231010000_blocoB_orcamento_funil.sql</code> e publicar a função <code>proposta-aceite</code> ativa o funil para orçamentos.</p></div>}
+   {savedProposal&&<p className="proposal-saved" role="status">No funil: código <b>{String(savedProposal.id||'').slice(0,8).toUpperCase()}</b> · status {savedProposal.status||'draft'} · total inicial {moneyOrZero(savedProposal.budget_total_inicial??total.totalInicial)}. Emitir, aceite e follow-up ficam no ciclo comercial abaixo.</p>}
+   <div className="budget-actions">
+     <button className="primary" disabled={!canWrite||savingFunnel} onClick={saveToFunnel}><Save size={15}/> {savingFunnel?'Salvando no funil...':savedProposal?'Atualizar orçamento no funil':'Salvar orçamento no funil'}</button>
+   </div>
    <div className="panel-title budget-subtitle"><div><h3>Rascunhos neste navegador</h3>
-    <p className="muted">Vários orçamentos nomeados, duplicáveis. Ainda não entram no funil de propostas — isso é o bloco seguinte, com migration aprovada.</p></div></div>
+    <p className="muted">Vários orçamentos nomeados, duplicáveis, guardados localmente como cópia de trabalho.</p></div></div>
    <div className="budget-draft-save">
      <label className="field">Nome do rascunho<input value={draftName} disabled={!canWrite}
        placeholder={form.cliente||'Nome para identificar o rascunho'} onChange={e=>setDraftName(e.target.value)}/></label>

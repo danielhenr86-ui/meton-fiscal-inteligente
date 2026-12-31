@@ -401,3 +401,21 @@ export function buildTimeline(form){
   {titulo:'Início da rotina',descricao:'Certificado digital, conta PJ, emissor de notas e calendário de obrigações.',responsavel:'ambos'},
  ];
 }
+
+// ---------- Bloco B: orçamento no funil comercial ----------
+// Retrato completo do orçamento para gravar em proposals.budget_payload
+// (kind='orcamento'). O banco recalcula os totais a partir de form/costs/
+// extras; totals aqui é só para exibição e conferência.
+export function budgetPayload(form,costs,extras){
+ return{version:1,form:{...form,cnaesSecundarios:normalizeSecondaryList(form.cnaesSecundarios)},
+  costs:(costs||[]).map(r=>({id:r.id,label:r.label,amount:r.amount,note:r.note,confirm:!!r.confirm})),
+  extras:(extras||[]).map(r=>({id:r.id,label:r.label,amount:r.amount})),
+  totals:totals(form,costs||[],extras||[])};
+}
+export function budgetFromPayload(payload){
+ if(!payload||typeof payload!=='object')return null;
+ const form={...blankForm(),...(payload.form||{})};
+ form.cnaesSecundarios=normalizeSecondaryList(form.cnaesSecundarios);
+ return{form,costs:Array.isArray(payload.costs)&&payload.costs.length?payload.costs:blankCosts(form),
+  extras:Array.isArray(payload.extras)?payload.extras:[]};
+}
