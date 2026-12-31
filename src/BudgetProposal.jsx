@@ -1,5 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from './supabase';
+import {exportMessage} from './proposalCycle.js';
+import {sendToClient} from './communication.js';
 import {advanceFrom,advanceIntoTabContent} from './guidedFlow.js';
 import BrandMark from './BrandMark';
 import {Plus,Trash2,Download,Printer,RotateCcw,Calculator,Copy,Save,AlertTriangle,FolderOpen,RefreshCw,FilePlus2} from 'lucide-react';
@@ -24,6 +26,8 @@ export default function BudgetProposal({org,canWrite,notify,showError,companies=
  const [savedProposal,setSavedProposal]=useState(null);
  const [savingFunnel,setSavingFunnel]=useState(false);
  const [funnelUnavailable,setFunnelUnavailable]=useState(false);
+ const [exportText,setExportText]=useState('');
+ const [exportTouched,setExportTouched]=useState(false);
  const savingRef=useRef(false);
  useEffect(()=>{if(!initialProposal?.budget_payload)return;
    const loaded=budgetFromPayload(initialProposal.budget_payload);
@@ -36,6 +40,14 @@ export default function BudgetProposal({org,canWrite,notify,showError,companies=
  useEffect(()=>{try{localStorage.setItem(draftsKey,JSON.stringify(drafts))}catch{}},[draftsKey,drafts]);
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify({form,costs,extras,clientKey}))}catch{}},[key,form,costs,extras,clientKey]);
  const content=useMemo(()=>buildContent(form),[form]);
+ useEffect(()=>{if(exportTouched)return;
+   const dias=Number(form.validadeDias)||10;const d=new Date();d.setDate(d.getDate()+dias);
+   setExportText(exportMessage({proposal:{kind:'orcamento',budget_type:form.tipo,
+     budget_total_inicial:totals(form,costs,extras).totalInicial,
+     honorarios_total:totals(form,costs,extras).honorarios,
+     expires_on:d.toISOString().slice(0,10)},
+     companyName:form.cliente,contactName:form.cliente}));
+ },[form,costs,extras,exportTouched]);
  const total=useMemo(()=>totals(form,costs,extras),[form,costs,extras]);
  const fr=useMemo(()=>fatorR(form),[form]);
  const comparison=useMemo(()=>regimeComparison(form),[form]);
@@ -259,9 +271,22 @@ export default function BudgetProposal({org,canWrite,notify,showError,companies=
        <button type="button" onClick={()=>setDrafts(old=>upsertDraft(old,duplicateDraft(d,crypto.randomUUID(),new Date().toISOString())))}><Copy size={14}/> Duplicar</button>
        <button type="button" aria-label={'Excluir rascunho '+d.name} onClick={()=>setDrafts(old=>old.filter(x=>x.id!==d.id))}><Trash2 size={14}/></button>
      </span></li>)}</ul>}
+   <div className="panel-title budget-subtitle"><div><h3>Enviar arquivo + mensagem</h3>
+    <p className="muted">O PDF sai objetivo e sem cores (preto, branco e cinza), só o que será feito, valores e condições. Anexe o arquivo e acompanhe com esta mensagem breve — edite se quiser, nada é enviado automaticamente.</p></div></div>
+   <label className="field">Mensagem que acompanha o arquivo<textarea value={exportText} rows={4} maxLength={600}
+     onChange={e=>{setExportText(e.target.value);setExportTouched(true);}}/></label>
    <div className="budget-actions">
      <button className="secondary" onClick={exportJson}><Download size={15}/> Exportar dados (JSON)</button>
      <button className="primary" onClick={print}><Printer size={16}/> Imprimir / salvar proposta em PDF</button>
+     <button className="secondary" onClick={async()=>{try{await navigator.clipboard.writeText(exportText);notify?.('Mensagem copiada.');}catch{showError?.('Não foi possível copiar. Selecione o texto manualmente.');}}}><Copy size={15}/> Copiar mensagem</button>
+     <button className="secondary" disabled={!form.contato} onClick={async()=>{
+       try{const canal=form.contato.includes('@')?'email':'whatsapp';
+         const aviso=await sendToClient({org,companyId:linkedCompanyId||null,contactId:null,canal,
+           destino:form.contato,assunto:'Orçamento MetOn — '+SERVICE_TYPES[form.tipo].label,
+           mensagem:exportText,contexto:'proposta_exportacao',referenciaId:savedProposal?.id||null});
+         notify?.(aviso||'Mensagem aberta no aplicativo. Anexe o PDF e envie por lá; o sistema não envia sozinho.');
+       }catch(e){showError?.(e.message||'Não foi possível abrir o aplicativo de envio.');}
+     }}>Abrir WhatsApp/e-mail</button>
    </div>
   </section>
 

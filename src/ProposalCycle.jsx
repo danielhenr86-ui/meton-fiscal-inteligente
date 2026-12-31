@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import { acceptanceLink, hashToken, logCommunication, newLinkToken, sendToClient } from './communication';
 import {
   PROPOSAL_STATUS, PROPOSAL_TRANSITIONS, acceptanceMessage, canTransition,
-  conversionPlan, followUpMessage, followUpPlan, funnelCounts, isBudgetProposal,
+  conversionPlan, exportMessage, followUpMessage, followUpPlan, funnelCounts, isBudgetProposal,
   normalizeSearch, proposalCode, proposalDisplayName, proposalKindLabel,
   todayInSaoPaulo, transitionLabel,
 } from './proposalCycle';
@@ -49,6 +49,7 @@ export default function ProposalCycle({
   const [diaVencimento, setDiaVencimento] = useState(10);
   const [conversionResult, setConversionResult] = useState(null);
   const [convertCompanyId, setConvertCompanyId] = useState('');
+  const [exportText, setExportText] = useState('');
   const [rpcUnavailable, setRpcUnavailable] = useState(false);
   const loadSeq = useRef(0);
 
@@ -111,6 +112,13 @@ export default function ProposalCycle({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, org]);
 
+  useEffect(() => {
+    if (selected) setExportText(exportMessage({
+      proposal: selected, companyName: displayName(selected),
+      contactName: contact?.nome || selected.prospect_name,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, selected?.status]);
   const funnel = useMemo(() => funnelCounts(proposals), [proposals]);
   const funnelMax = Math.max(1, ...Object.values(funnel.counts));
   const followUps = useMemo(() => proposals
@@ -501,6 +509,28 @@ export default function ProposalCycle({
           {selected.status === 'accepted' && selected.converted_at
             && <p className="note">Proposta convertida não pode ser cancelada por aqui: cancele antes os serviços em Honorários.</p>}
         </>}
+
+        <div className="cycle-box">
+          <h5><Send size={15} /> Enviar arquivo + mensagem</h5>
+          <p className="muted">Exporte o PDF (objetivo, sem cores) na composição/orçamento acima, anexe no WhatsApp ou e-mail e acompanhe com esta mensagem breve. Edite se quiser: nada é enviado automaticamente, o envio é seu.</p>
+          <label className="field">Mensagem que acompanha o arquivo
+            <textarea value={exportText} onChange={(e) => setExportText(e.target.value)} rows={4} maxLength={600} />
+          </label>
+          <div className="inline-actions">
+            <button type="button" className="primary" disabled={busy || !(contact?.telefone || selected.prospect_contact)}
+              onClick={() => sendMessage('whatsapp', exportText, 'Proposta ' + proposalCode(selected), 'proposta_exportacao')}>
+              <MessageCircle size={15} /> Abrir no WhatsApp
+            </button>
+            <button type="button" className="secondary" disabled={busy || !(contact?.email || (selected.prospect_contact || '').includes('@'))}
+              onClick={() => sendMessage('email', exportText, 'Proposta ' + proposalCode(selected) + ' — MetOn', 'proposta_exportacao')}>
+              <Mail size={15} /> Abrir e-mail
+            </button>
+            <button type="button" className="secondary" onClick={async () => {
+              try { await navigator.clipboard.writeText(exportText); notify('Mensagem copiada.'); }
+              catch { showError('Não foi possível copiar. Selecione o texto manualmente.'); }
+            }}><Copy size={15} /> Copiar mensagem</button>
+          </div>
+        </div>
 
         {selected.status === 'issued' && <div className="cycle-box">
           <h5><Send size={15} /> Follow-up {plan ? '· ' + plan.label : ''}</h5>

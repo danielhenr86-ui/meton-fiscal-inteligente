@@ -1528,3 +1528,26 @@ html{scroll-behavior:smooth}
   .brand-mark{animation:none!important;filter:none!important;transform:none!important}
   body.printing-budget .brand-mark-print{width:34px;height:34px}
 }
+
+/* Exportação de proposta/orçamento: objetivo, claro e SEM cores.
+   Preto, branco e cinza nos dois tipos (regularização e orçamento),
+   sem enfeite: frase motivadora fora do arquivo, marca em cinza. */
+@media print{
+  .proposal-print-sheet,.proposal-print-sheet *,
+  body.printing-budget .budget-print,body.printing-budget .budget-print *{
+    color:#111!important;background:#fff!important;
+    border-color:#bbb!important;box-shadow:none!important;
+    text-shadow:none!important;filter:grayscale(1)!important;
+    print-color-adjust:economy;-webkit-print-color-adjust:economy;
+  }
+  .proposal-print-sheet .brand-mark-print,
+  body.printing-budget .brand-mark-print{filter:grayscale(1)!important}
+  body.printing-budget .budget-phrase{display:none!important}
+  body.printing-budget .budget-step-dot{
+    background:#fff!important;color:#111!important;border:1px solid #888!important}
+  body.printing-budget .budget-owner{
+    background:#fff!important;color:#333!important;border:1px solid #bbb!important}
+  body.printing-budget .budget-total td,
+  .proposal-print-sheet .grand{
+    background:#eee!important;color:#111!important;border-top:2px solid #111!important}
+}

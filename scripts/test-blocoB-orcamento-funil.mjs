@@ -124,3 +124,29 @@ ok('aceite público resume orçamento sem expor payload inteiro', () => {
   assert.ok(cycleScreen.includes('proposalDisplayName'));
 });
 console.log(n + '/' + n + ' testes Bloco B (orçamento no funil) passaram.');
+
+// Requisito 31/12 18:57: exportação sem cores + mensagem com pergunta.
+const { exportMessage } = await import('../src/proposalCycle.js');
+ok('mensagem de exportação do orçamento: breve, com pergunta de fechamento', () => {
+  const msg = exportMessage({ proposal: budget, companyName: 'Camila Romero', contactName: 'Camila Romero' });
+  assert.ok(msg.includes('Segue em anexo o orçamento de abertura de empresa'));
+  assert.ok(msg.trim().endsWith('Posso reservar sua vaga para começarmos essa semana?'));
+  assert.ok(msg.length < 400);
+});
+ok('mensagem de exportação da regularização: mesmo padrão', () => {
+  const msg = exportMessage({
+    proposal: { kind: 'regularizacao', honorarios_total: 1500, expires_on: '2027-01-14' },
+    companyName: 'JR Consórcios', contactName: 'João',
+  });
+  assert.ok(msg.includes('Segue em anexo a proposta de regularização'));
+  assert.ok(msg.trim().endsWith('?'));
+});
+ok('impressão dos dois tipos sem cores e sem frase de enfeite', () => {
+  const css = readFileSync('src/styles.css', 'utf8');
+  assert.ok(css.includes('Exportação de proposta/orçamento: objetivo, claro e SEM cores'));
+  assert.ok(css.includes('filter:grayscale(1)!important'));
+  assert.ok(css.includes('body.printing-budget .budget-phrase{display:none!important}'));
+  assert.ok(budgetScreen.includes('Mensagem que acompanha o arquivo'));
+  assert.ok(cycleScreen.includes('Enviar arquivo + mensagem'));
+});
+console.log('total com exportação sem cores + mensagem: ' + n + ' testes passaram.');

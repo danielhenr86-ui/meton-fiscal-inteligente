@@ -275,3 +275,23 @@ export function acceptanceMessage({ proposal, companyName, contactName, link }) 
 export function normalizeSearch(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
+
+// Mensagem breve que acompanha o arquivo exportado (WhatsApp/e-mail):
+// frase sobre o que foi enviado + pergunta de fechamento que engata o
+// retorno. Editável antes de enviar; nada é enviado automaticamente.
+export function exportMessage({ proposal, companyName, contactName }) {
+  const nome = contactName ? ', ' + String(contactName).split(' ')[0] : '';
+  const validade = fmtDate(proposal?.expires_on);
+  if (isBudgetProposal(proposal)) {
+    const tipo = (BUDGET_TYPE_LABEL[proposal.budget_type] || 'serviço contábil').toLowerCase();
+    const total = fmtMoney(proposal.budget_total_inicial ?? proposal.honorarios_total);
+    return 'Olá' + nome + '! Segue em anexo o orçamento de ' + tipo + ' da MetOn'
+      + (companyName ? ' para ' + companyName : '') + ', no total inicial estimado de ' + total
+      + ', válido até ' + validade + '. Nele está só o que será feito, os valores e as condições. '
+      + 'Posso reservar sua vaga para começarmos essa semana?';
+  }
+  return 'Olá' + nome + '! Segue em anexo a proposta de regularização da MetOn'
+    + (companyName ? ' para ' + companyName : '') + ', no valor de ' + fmtMoney(proposal?.honorarios_total)
+    + ', válida até ' + validade + '. Nela estão os serviços, as competências e as condições. '
+    + 'Posso reservar sua vaga para começarmos essa semana?';
+}
