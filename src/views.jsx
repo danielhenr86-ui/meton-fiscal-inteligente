@@ -1,4 +1,5 @@
 import CompanyDossier from './CompanyDossier';
+import ObligationMap from './ObligationMap';
 import {FilaDoDia,TaskCalendar,QueueSkeleton} from './DayQueue';
 import {library} from './library';
 import {auditUpload,ACCEPT_ATTRIBUTE,contentTypeFor,isPendingReview,wasReviewed,pendingNote,stripReviewMarkers,markReviewedNote} from './documentAudit';
@@ -150,7 +151,7 @@ export function Companies({org,data,canWrite,reload,notify,showError,initialComp
  const details=detailsId?data.companies.find(x=>x.id===detailsId):null;
  function openCompany(x){Q(x.id);setCompanyTab('visao');if(onCompanyChange)onCompanyChange(x.id);}
  function closeCompany(){Q(null);if(onCompanyChange)onCompanyChange(null);}
- const companyTabs=[['visao','Visão geral'],['socios','Sócios'],['contatos','Contatos e agenda'],['dossie','Dossiê'],['pendencias','Pendências']];
+ const companyTabs=[['visao','Visão geral'],['mapa','Mapa de obrigações'],['socios','Sócios'],['contatos','Contatos e agenda'],['dossie','Dossiê'],['pendencias','Pendências']];
  function onCompanyTabKeyDown(e){
   const index=companyTabs.findIndex(([key])=>key===companyTab);
   let next=null;
@@ -205,6 +206,9 @@ export function Companies({org,data,canWrite,reload,notify,showError,initialComp
      <p><b>Vigência do regime:</b> {dateBR(details.regime_vigencia_inicio)}</p>
      <p><b>Observações:</b> {details.observacoes||'—'}</p>
     </div>
+   </section>}
+   {companyTab==='mapa'&&<section role="tabpanel" id="company-panel-mapa" aria-labelledby="company-tab-mapa" className="company-tabpanel">
+    <ObligationMap key={details.id} company={details} data={data} notify={notify} showError={showError}/>
    </section>}
    {companyTab==='socios'&&<section role="tabpanel" id="company-panel-socios" aria-labelledby="company-tab-socios" className="panel company-tabpanel">
     <CompanyPartners company={details} org={org} data={data} canWrite={canWrite} reload={reload} notify={notify} showError={showError}/>

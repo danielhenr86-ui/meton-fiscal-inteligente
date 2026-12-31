@@ -11,8 +11,9 @@ import {supabase,configured} from './supabase';
 import {dateISO,daysUntil} from './utils';
 import {alertTier,TIER_LABEL} from './fiscalCalendar';
 import {mergeReloadResults,reloadFailureMessage} from './reloadData';
-import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle,Sun,Moon,Search,Calculator,FileText,Wallet,Tag,ListChecks,Scale,FolderOpen,BarChart3,UserRound,Home,Briefcase,FileSignature,Cog,ChevronDown,PanelLeftClose,PanelLeftOpen} from 'lucide-react';
+import {LayoutDashboard,Building2,CalendarDays,ClipboardCheck,ShieldCheck,FileBadge,Newspaper,FolderClosed,BookOpenCheck,SlidersHorizontal,Users,LogOut,Menu,RefreshCw,TriangleAlert,Bell,MessageCircle,Sun,Moon,Search,Calculator,FileText,Wallet,Tag,ListChecks,Scale,FolderOpen,BarChart3,UserRound,Home,Briefcase,FileSignature,Cog,ChevronDown,PanelLeftClose,PanelLeftOpen,Sun as SunIcon,CloudSun,Cloud,CloudFog,CloudDrizzle,CloudRain,CloudSnow,CloudLightning} from 'lucide-react';
 import {Dashboard,Companies,Tasks,Obligations,Audits,Certificates,News,Documents,Rules,Academy,Team,UserProfile} from './views';
+import {fetchWeather,clockLabel,WEATHER_PLACE} from './clockWeather';
 // Bloco 9: telas pesadas sob demanda. ProposalBuilder importa pdfjs/tesseract,
 // entao o lazy nele e o maior ganho de carga inicial.
 const ColetaDocumentos=React.lazy(()=>import('./ColetaDocumentos'));
@@ -185,6 +186,25 @@ export default function App(){
  if(aceiteToken)return <ProposalAcceptancePublic token={aceiteToken}/>;
  return <InternalApp/>;
 }
+
+// Bloco C: relogio + temperatura/previsao de Anapolis-GO no topo, discreto.
+// Open-Meteo sem chave, sem pedir localizacao; offline some em silencio.
+const WEATHER_ICONS={sun:SunIcon,'cloud-sun':CloudSun,cloud:Cloud,'cloud-fog':CloudFog,'cloud-drizzle':CloudDrizzle,'cloud-rain':CloudRain,'cloud-snow':CloudSnow,'cloud-lightning':CloudLightning};
+function ClockWeather(){
+ const [now,setNow]=useState(()=>new Date());
+ const [weather,setWeather]=useState(null);
+ useEffect(()=>{const t=setInterval(()=>setNow(new Date()),20000);return()=>clearInterval(t)},[]);
+ useEffect(()=>{let live=true;const load=()=>fetchWeather().then(w=>{if(live&&w)setWeather(w)});
+  load();const t=setInterval(load,30*60*1000);return()=>{live=false;clearInterval(t)}},[]);
+ const Icon=weather?WEATHER_ICONS[weather.icon]||Cloud:null;
+ return <span className="clock-weather" aria-label={'Horário atual '+clockLabel(now)+(weather?'. '+WEATHER_PLACE.nome+': '+weather.label+', '+weather.temp+' graus':'')}>
+  <b>{clockLabel(now)}</b>
+  {weather&&Icon&&<span className="clock-weather-temp" title={WEATHER_PLACE.nome+' · '+weather.label+(weather.max!==null?' · máx '+weather.max+'° mín '+weather.min+'°':'')}>
+   <Icon size={16} aria-hidden="true"/> {weather.temp}°C
+   {weather.max!==null&&<small>{weather.min}°/{weather.max}°</small>}
+  </span>}
+ </span>;
+}
 function InternalApp(){
  const [theme,SetTheme]=useState(()=>{try{return localStorage.getItem('meton-theme')==='dark'?'dark':'light'}catch{return 'light'}});const toggle=()=>SetTheme(t=>t==='dark'?'light':'dark');useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('meton-theme',theme)}catch{}},[theme]);
  const [taskNotifications,TN]=useState([]),[legislativeNotifications,LN]=useState([]),[navTip,NavTip]=useState(null);const [sidebarCollapsed,SC]=useState(()=>{try{return localStorage.getItem('meton-sidebar-collapsed')==='1'}catch{return false}});const [session,S]=useState(null),[authLoading,AL]=useState(true),[memberships,M]=useState([]),[org,Org]=useState(''),[orgs,Orgs]=useState([]),[data,D]=useState(initialData),[page,Page]=useState(()=>parseRoute().page),[companyId,CompanyId]=useState(()=>parseRoute().companyId),[loadedOnce,LoadedOnce]=useState(false),[loading,L]=useState(false),[error,X]=useState(''),[notice,N]=useState(''),[mobile,Mobile]=useState(false),[revision,R]=useState(0),[dismissed,DS]=useState(''),[seen,Seen]=useState({}),[notificationTab,NT]=useState('unread'),[truncated,TR]=useState([]),[recovery,Recovery]=useState(()=>{try{return /[#&](type=recovery|error_code=otp_expired)(&|$)/.test(window.location.hash)}catch{return false}});const recoveryRef=useRef(recovery),claimPendingRef=useRef(false),sessionNoticeRef=useRef(false),reloadSeqRef=useRef(0),dataRef=useRef(initialData),dataOrgRef=useRef('');function setRecovery(value){recoveryRef.current=value;Recovery(value);}
@@ -208,6 +228,23 @@ function InternalApp(){
   NavTip({label,top:r.top+r.height/2});
  }
  function hideNavTip(){NavTip(null);}
+
+ // Bloco C: menu lateral recolhe sozinho apos 1 minuto sem interacao com
+ // ele (mouse/teclado/toque no menu reiniciam o prazo). Expandir pelo botao
+ // ou interagir com o menu recolhido volta a contar. Gaveta mobile intacta.
+ const sidebarTimerRef=useRef(null);
+ useEffect(()=>{
+  if(!session)return;
+  function arm(){
+   clearTimeout(sidebarTimerRef.current);
+   sidebarTimerRef.current=setTimeout(()=>{SC(true);NavTip(null);},60000);
+  }
+  arm();
+  const aside=document.querySelector('.sidebar');
+  const events=['pointermove','pointerdown','keydown','focusin','touchstart'];
+  events.forEach(ev=>aside?.addEventListener(ev,arm,{passive:true}));
+  return()=>{clearTimeout(sidebarTimerRef.current);events.forEach(ev=>aside?.removeEventListener(ev,arm));};
+ },[session?.user.id]);
  useEffect(()=>{
   function onPopState(){const route=parseRoute();Page(route.page);CompanyId(route.companyId);Mobile(false);}
   window.addEventListener('popstate',onPopState);
@@ -385,7 +422,7 @@ function InternalApp(){
   </aside>
   {mobile&&<button className="menu-backdrop" aria-label="Fechar menu" onClick={()=>Mobile(false)}/>}
   <main className="workspace-main">
-   <header className="topbar"><button className="icon-button desktop-menu-toggle" aria-label={sidebarCollapsed?'Expandir menu':'Recolher menu'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed?'Expandir menu':'Recolher menu'} onClick={()=>{hideNavTip();SC(v=>{try{localStorage.setItem('meton-sidebar-collapsed',v?'0':'1')}catch{}return !v});}}>{sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button><button className="mobile-toggle" aria-label="Abrir navegação" aria-expanded={mobile} onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><ThemeToggle theme={theme} toggle={toggle}/><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>navigate("notifications")}><Bell size={18}/>{unread>0&&<small>{unread>99?"99+":unread}</small>}</button><button className="user-initial profile-shortcut" title="Meu perfil" onClick={()=>navigate('profile')}>{(session.user.email||'U')[0].toUpperCase()}</button></div></header>
+   <header className="topbar"><button className="icon-button desktop-menu-toggle" aria-label={sidebarCollapsed?'Expandir menu':'Recolher menu'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed?'Expandir menu':'Recolher menu'} onClick={()=>{hideNavTip();SC(v=>{try{localStorage.setItem('meton-sidebar-collapsed',v?'0':'1')}catch{}return !v});}}>{sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button><button className="mobile-toggle" aria-label="Abrir navegação" aria-expanded={mobile} onClick={()=>Mobile(true)}><Menu/></button><div><span className="eyebrow">CENTRAL DE GESTÃO CONTÁBIL</span><h1>{nav.find(x=>x[0]===page)?.[1]||'MetOn Fiscal'}</h1></div><div className="top-actions"><ClockWeather/><ThemeToggle theme={theme} toggle={toggle}/><span className="today">{new Date(now+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</span><button title="Atualizar dados" className="icon-button" onClick={reload}><RefreshCw size={18} className={loading?'rotating':''}/></button><button className="icon-button" title="Notificações" onClick={()=>navigate("notifications")}><Bell size={18}/>{unread>0&&<small>{unread>99?"99+":unread}</small>}</button><button className="user-initial profile-shortcut" title="Meu perfil" onClick={()=>navigate('profile')}>{(session.user.email||'U')[0].toUpperCase()}</button></div></header>
    {error&&<div className="alert error withclose" role="alert"><TriangleAlert size={17}/>{error}<button aria-label="Fechar erro" onClick={()=>X('')}>×</button></div>}
    {truncated.length>0&&<div className="alert error" role="alert"><TriangleAlert size={17}/>Carga parcial: {truncated.join(', ')} passaram do teto de 20.000 registros por módulo. Painel, alertas e relatórios podem não mostrar tudo. Avise o administrador.</div>}
    {notice&&<div className="alert good withclose" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>N('')}>×</button></div>}
